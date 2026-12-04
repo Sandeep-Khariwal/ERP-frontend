@@ -167,6 +167,23 @@ export function GetAllDiary(id: string) {
   });
 }
 
+export function GetDailyDiaryApi(batchId: string, date?: string) {
+  return new Promise((resolve, reject) => {
+    const query = date ? `?date=${encodeURIComponent(date)}` : "";
+    ApiHelper.get(`${process.env.URL}/api/v1/diary/daily/${batchId}${query}`)
+      .then((response: any) => resolve(response))
+      .catch((error: any) => reject(error));
+  });
+}
+
+export function GetDailyDiaryHistoryApi(batchId: string) {
+  return new Promise((resolve, reject) => {
+    ApiHelper.get(`${process.env.URL}/api/v1/diary/daily-history/${batchId}`)
+      .then((response: any) => resolve(response))
+      .catch((error: any) => reject(error));
+  });
+}
+
 
 export function GetStudentsPendingFee(
   address: string,

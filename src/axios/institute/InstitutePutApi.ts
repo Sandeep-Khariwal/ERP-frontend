@@ -162,6 +162,38 @@ export function UploadThumbnail(data: FormData) {
   });
 }
 
+export function UploadMultiplePhotosApi(data: FormData) {
+  return new Promise((resolve, reject) => {
+    ApiHelper.put(
+      `${process.env.URL}/api/v1/batch/photos`,
+      data
+    )
+      .then((response) => {
+        resolve(response);
+      })
+      .catch((error: any) => {
+        console.log("PHOTOS UPLOAD ERROR :", error?.response);
+        reject(error);
+      });
+  });
+}
+
+export function UpdateGalleryApi(batchId: string, galleryId: string, data: any) {
+  return new Promise((resolve, reject) => {
+    ApiHelper.put(
+      `${process.env.URL}/api/v1/batch/gallery/${batchId}/${galleryId}`,
+      data
+    )
+      .then((response) => {
+        resolve(response);
+      })
+      .catch((error: any) => {
+        console.log("UPDATE GALLERY ERROR :", error?.response);
+        reject(error);
+      });
+  });
+}
+
 
 export function UploadExamination(data: FormData) {
   return new Promise((resolve, reject) => {

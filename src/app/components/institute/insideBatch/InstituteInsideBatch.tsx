@@ -573,7 +573,12 @@ export function InstituteInsideBatch(props: {
           <Tests batchId={props.batchId} subjects={props.subjects ?? []} />
         )}
         {Tabs.DIARY === activeTab && (
-          <DiaryPage batchId={props.batchId} subjects={subjects ?? []} />
+          <DiaryPage
+            batchId={props.batchId}
+            batchName={props.batchName}
+            instituteId={props.instituteId}
+            subjects={subjects ?? []}
+          />
         )}
 
         {Tabs.STUDY_MATERIAL === activeTab && (
@@ -584,7 +589,11 @@ export function InstituteInsideBatch(props: {
 
         {Tabs.GALLERY === activeTab && (
           <Stack w={"100%"}>
-            <GalleryPage batchId={props.batchId} />
+            <GalleryPage
+              batchId={props.batchId}
+              batchName={props.batchName}
+              instituteId={props.instituteId}
+            />
           </Stack>
         )}
 
