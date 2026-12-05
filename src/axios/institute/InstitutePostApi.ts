@@ -206,6 +206,29 @@ export function CreateDiary(data: {
   });
 }
 
+export function SaveDailyDiaryApi(data: {
+  institute?: string;
+  batchId: string;
+  teacher: string;
+  classInchargeName?: string;
+  date: string | Date;
+  thoughtOfTheDay?: string;
+  status: "DRAFT" | "SUBMITTED";
+  subjects: {
+    subjectId?: string;
+    subjectName: string;
+    classWork: string;
+    homework: string;
+    additionalInstructions?: string;
+  }[];
+}) {
+  return new Promise((resolve, reject) => {
+    ApiHelper.post(`${process.env.URL}/api/v1/diary/daily`, data)
+      .then((response) => resolve(response))
+      .catch((error: any) => reject(error));
+  });
+}
+
 export function CreateNotes(data: {
   batchId: string;
   url: string;
@@ -259,8 +282,12 @@ export function GetTransportAddresses(institute: string) {
 export function CreateGallery(data: {
   batchId: string;
   title: string;
-  url: string;
-  coverPhoto: string;
+  url?: string;
+  coverPhoto?: string;
+  eventDate?: Date | string;
+  description?: string;
+  photos?: string[];
+  status?: "DRAFT" | "PUBLISHED";
 }) {
   return new Promise((resolve, reject) => {
     ApiHelper.post(
@@ -268,7 +295,6 @@ export function CreateGallery(data: {
       data
     )
       .then((response) => {
-        console.log("CREATE GALLERY SUCCESS :", response);
         resolve(response);
       })
       .catch((error: any) => {
