@@ -4,8 +4,8 @@ const nextConfig: NextConfig = {
   /* config options here */
    output: "standalone",
   env: {
-   URL: "http://localhost:8080"
-    // URL: "https://server.shikshapay.cloud"
+  //  URL: "http://localhost:8080"
+    URL: "https://server.shikshapay.cloud"
 
   },
 
