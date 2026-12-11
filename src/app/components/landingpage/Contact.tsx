@@ -57,7 +57,7 @@ export default function ContactForm() {
     setErrorMsg("");
     try {
       await axios.post(
-        "http://localhost:8080/api/v1/shikshapay/contact",
+        "https://server.shikshapay.cloud/api/v1/shikshapay/contact",
         form.values
       );
       setSuccessMsg("Your message has been sent successfully!");

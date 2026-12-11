@@ -6,7 +6,6 @@ const nextConfig: NextConfig = {
   env: {
   //  URL: "http://localhost:8080"
     URL: "https://server.shikshapay.cloud"
-
   },
 
   // Automatically tree-shakes barrel-style imports from these packages so
