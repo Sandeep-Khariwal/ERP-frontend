@@ -27,7 +27,7 @@ interface Props {
   batchStudents: {
     _id: string;
     name: string;
-    rollNumber: number;
+    rollNumber: number | string;
   }[]
 }
 
