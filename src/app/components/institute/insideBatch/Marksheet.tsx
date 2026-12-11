@@ -66,10 +66,11 @@ const [designLoading, setDesignLoading] = useState(false);
 >([]);
   const [selectedExam, setSelectedExam] = useState<string | null>(null);
   const [batchStudents, setBatchStudents] = useState<
-    { _id: string; name: string; rollNumber: number }[]
+    { _id: string; name: string; rollNumber: number | string }[]
   >([]); //state me savee krvana batch student
   const [openUploadModal, setOpenUploadModal] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
   const [openSingleStudentModal, setOpenSingleStudentModal] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const isMobile = useMediaQuery(`(max-width: 968px)`);
@@ -124,41 +125,58 @@ totalDays?: number;
     }[]
   >([]);
 
-  useEffect(() => {
-    //get all subjects
+  const fetchBatchStudentsAndSubjects = () => {
+    if (!props.batchId) return;
+
     GetAllStudentsFromBatch(props.batchId)
       .then((x: any) => {
-        console.log("student :",x);
-        
-        const batchStudents = x.students.students.map((st: any) => {
+        const studentsList = x?.students?.students ?? [];
+        const formattedStudents = studentsList.map((st: any) => {
+          const rawRoll = st.rollNumber ?? "";
+          const trimmedRoll = String(rawRoll).trim();
+          const numericRoll = Number(trimmedRoll);
           return {
             _id: st._id,
-            name: st.name,
-            rollNumber: Number(st.rollNumber),
+            name: st.name ?? "",
+            rollNumber:
+              trimmedRoll !== "" && Number.isFinite(numericRoll)
+                ? numericRoll
+                : trimmedRoll,
           };
         });
-        setBatchStudents(batchStudents);
+        setBatchStudents(formattedStudents);
       })
-
-      GetAllSubjectsFromBatch(props.batchId)
-  .then((res: any) => {
-    const subjects = res?.subjects?.subjects ?? [];
-    setBatchSubjects(
-      subjects.map((subject: any) => ({
-        _id: subject._id,
-        name: subject.name,
-        type: subject.type ?? "",
-      }))
-    );
-  })
-  
       .catch((e: any) => {
         console.log(e);
       });
 
+    GetAllSubjectsFromBatch(props.batchId)
+      .then((res: any) => {
+        const subjects = res?.subjects?.subjects ?? [];
+        setBatchSubjects(
+          subjects.map((subject: any) => ({
+            _id: subject._id,
+            name: subject.name,
+            type: subject.type ?? "",
+          }))
+        );
+      })
+      .catch((e: any) => {
+        console.log(e);
+      });
+  };
 
+  useEffect(() => {
+    if (!props.batchId) return;
+    fetchBatchStudentsAndSubjects();
     GetResult();
-  }, []);
+  }, [props.batchId]);
+
+  useEffect(() => {
+    if (openUploadModal && props.batchId) {
+      fetchBatchStudentsAndSubjects();
+    }
+  }, [openUploadModal, props.batchId]);
 
 useEffect(() => {
   const fetchSavedDesign = async () => {
@@ -231,21 +249,23 @@ const getNormalizedMarks = (marksArray: any[]) => {
         subjectType,
         theory_marks: 0,
         practical_marks: 0,
+        periodic_test: 0,
+        note_book: 0,
+        subject_enrichment: 0,
         obtained_marks: 0,
         // Manual grade ko change nahi karna.
-        grade: item.grade ?? "",
+        grade: String(item.grade ?? "").trim(),
       };
     }
 
     const theory = Number(item.theory_marks) || 0;
-    // const practical = Number(item.practical_marks) || 0;
     const periodicTest = Number(item.periodic_test) || 0;
-const noteBook = Number(item.note_book) || 0;
-const subjectEnrichment = Number(item.subject_enrichment) || 0;
+    const noteBook = Number(item.note_book) || 0;
+    const subjectEnrichment = Number(item.subject_enrichment) || 0;
 
-// Practical marks = components ka total
-const practical =
-  periodicTest + noteBook + subjectEnrichment;
+    // Practical marks = components ka total
+    const practical =
+      periodicTest + noteBook + subjectEnrichment;
 
     const obtained = theory + practical;
 
@@ -253,6 +273,9 @@ const practical =
       ...item,
       subjectType,
       theory_marks: theory,
+      periodic_test: periodicTest,
+      note_book: noteBook,
+      subject_enrichment: subjectEnrichment,
       practical_marks: practical,
       obtained_marks: obtained,
       grade: item.grade || GetGrade(obtained),
@@ -275,42 +298,96 @@ const handleDownloadTemplate = async () => {
 
     const XLSX = await import("xlsx");
 
-    // Current batch ke subjects
-    const headers = [
+    const scholasticSubjects = batchSubjects.filter(
+      (subject) => !isCoScholastic(subject.type)
+    );
+    const coScholasticSubjects = batchSubjects.filter((subject) =>
+      isCoScholastic(subject.type)
+    );
+
+    const headers: string[] = [
       "Name",
       "Roll No",
-      ...batchSubjects.map((subject) => subject.name),
+      "Present Days",
+      "Total Days",
     ];
 
-    // Current batch ke students
-    const rows = batchStudents.map((student) => {
-      const row: any = {
-        Name: student.name,
-        "Roll No": student.rollNumber,
-      };
+    scholasticSubjects.forEach((subject) => {
+      const subName = subject.name.trim();
+      headers.push(
+        `${subName} (THEORY)`,
+        `${subName} (PERIODIC TEST)`,
+        `${subName} (NOTEBOOK)`,
+        `${subName} (SUBJECT ENRICHMENT)`,
+        `${subName} (PRACTICAL)`
+      );
+    });
 
-      batchSubjects.forEach((subject) => {
-        row[subject.name] = "";
+    coScholasticSubjects.forEach((subject) => {
+      const subName = subject.name.trim();
+      headers.push(`${subName} (GRADE)`);
+    });
+
+    const aoa: any[][] = [headers];
+
+    batchStudents.forEach((student) => {
+      const row: any[] = [
+        student.name,
+        student.rollNumber,
+        "",
+        "",
+      ];
+
+      scholasticSubjects.forEach(() => {
+        row.push("", "", "", "", 0);
       });
 
-      return row;
+      coScholasticSubjects.forEach(() => {
+        row.push("");
+      });
+
+      aoa.push(row);
     });
 
-    const worksheet = XLSX.utils.json_to_sheet(rows, {
-      header: headers,
-    });
+    const worksheet = XLSX.utils.aoa_to_sheet(aoa);
+
+    // Auto-calculate Practical = Periodic Test + Notebook + Subject Enrichment
+    for (let r = 1; r <= batchStudents.length; r++) {
+      scholasticSubjects.forEach((_, sIdx) => {
+        const baseCol = 4 + sIdx * 5;
+        const ptCell = XLSX.utils.encode_cell({ r, c: baseCol + 1 });
+        const seCell = XLSX.utils.encode_cell({ r, c: baseCol + 3 });
+        const pracCell = XLSX.utils.encode_cell({ r, c: baseCol + 4 });
+
+        worksheet[pracCell] = {
+          t: "n",
+          f: `SUM(${ptCell}:${seCell})`,
+          v: 0,
+        };
+      });
+    }
 
     worksheet["!cols"] = headers.map((header) => ({
-      wch: Math.max(header.length + 5, 18),
+      wch: Math.max(header.length + 4, 16),
     }));
 
-    const workbook = XLSX.utils.book_new();
+    const instructionsData = [
+      ["Field / Column", "Instructions & Allowed Values"],
+      ["Name & Roll No", "Pre-filled from your batch. Do not change Roll No or column headers."],
+      ["Present Days & Total Days", "Required integers. Total Days must be > 0 and Present Days must be between 0 and Total Days."],
+      ["Subject (THEORY)", "Enter theory marks (>= 0)."],
+      ["Subject (PERIODIC TEST)", "Enter marks between 0 and 10."],
+      ["Subject (NOTEBOOK)", "Enter marks between 0 and 5."],
+      ["Subject (SUBJECT ENRICHMENT)", "Enter marks between 0 and 5."],
+      ["Subject (PRACTICAL)", "Auto-calculated (= Periodic Test + Notebook + Subject Enrichment). No manual entry needed."],
+      ["Co-Scholastic (GRADE)", "Enter grade directly (e.g., A1, A2, B1, B2, C1, C2)."],
+    ];
+    const instructionsSheet = XLSX.utils.aoa_to_sheet(instructionsData);
+    instructionsSheet["!cols"] = [{ wch: 30 }, { wch: 80 }];
 
-    XLSX.utils.book_append_sheet(
-      workbook,
-      worksheet,
-      "Marksheet"
-    );
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Marksheet");
+    XLSX.utils.book_append_sheet(workbook, instructionsSheet, "Instructions");
 
     XLSX.writeFile(
       workbook,
@@ -363,299 +440,397 @@ const calculateOverall = (marksArray: any[]) => {
           : "Pass",
   };
 };
-  const handleFileUpload = (file: File) => {
+  const handleFileUpload = (selectedFile: File) => {
     const reader = new FileReader();
 
     reader.onload = async (e: any) => {
-      const data = e.target.result;
+      try {
+        const data = e.target.result;
 
-      const XLSX = await import("xlsx");
-      const workbook = XLSX.read(data, { type: "binary" });
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      const jsonData = XLSX.utils.sheet_to_json(sheet);
+        const XLSX = await import("xlsx");
+        const workbook = XLSX.read(new Uint8Array(data), { type: "array" });
+        const sheet =
+          workbook.Sheets["Marksheet"] ||
+          workbook.Sheets[workbook.SheetNames[0]];
+        const rawRows: any[] = XLSX.utils.sheet_to_json(sheet, { defval: "" });
 
-      let errorFound = false;
+        // Skip completely empty rows
+        const jsonData = rawRows.filter((row) =>
+          Object.entries(row).some(
+            ([k, v]) => k !== "__rowNum__" && String(v ?? "").trim() !== ""
+          )
+        );
 
-      const payload = jsonData.map((student: any, index: number) => {
-        const name = student["Name"];
-        const roll = student["Roll No"];
-
-        const presentDays = Number(student["Present Days"]);
-const totalDays = Number(student["Total Days"]);
-
-const attendanceInvalid =
-  student["Present Days"] === undefined ||
-  student["Present Days"] === "" ||
-  student["Total Days"] === undefined ||
-  student["Total Days"] === "" ||
-  !Number.isInteger(presentDays) ||
-  !Number.isInteger(totalDays) ||
-  presentDays < 0 ||
-  totalDays <= 0 ||
-  presentDays > totalDays;
-
-if (attendanceInvalid) {
-  errorFound = true;
-  ErrorNotification(
-    `Row ${index + 2}: Please enter valid Present Days and Total Days.`,
-  );
-  return null;
-}
-
-        // ❌ VALIDATION 1: Roll number missing
-        if (!roll) {
-          errorFound = true;
-          // alert(`Row ${index + 2}: Roll Number missing`);
-          ErrorNotification("Roll Number missing!");
-          return null;
+        if (!jsonData.length) {
+          setStudentsPayload([]);
+          setFile(null);
+          ErrorNotification("Excel file is empty!");
+          return;
         }
 
-        const subjectMap: any = {};
-        const activitySubjectMap: any = {};
-        const skillsSubjectMap: any = {};
+        let errorFound = false;
 
-        // Object.keys(student).forEach((key) => {
-        //   if (key === "Name" || key === "Roll No" || key === "__rowNum__")
-        //     return;
-        Object.keys(student).forEach((key) => {
-  if (
-    key === "Name" ||
-    key === "Roll No" ||
-    key === "Present Days" ||
-    key === "Total Days" ||
-    key === "__rowNum__"
-  ) {
-    return;
-  }
+        const parseNumericMark = (
+          rawVal: any,
+          rowNum: number,
+          studentLabel: string,
+          subjectName: string,
+          fieldLabel: string,
+          min: number,
+          max?: number
+        ): number | null => {
+          const strVal = String(rawVal ?? "").trim();
+          if (strVal === "") return 0;
 
-          if (key.includes("(THEORY)")) {
-            const subject = key.replace(" (THEORY)", "").trim();
+          const num = Number(strVal);
+          if (Number.isNaN(num)) {
+            errorFound = true;
+            ErrorNotification(
+              `Row ${rowNum} (${studentLabel}): Invalid number for ${subjectName} ${fieldLabel}.`
+            );
+            return null;
+          }
 
-            if (!subjectMap[subject]) {
-              subjectMap[subject] = {
-                subjectName: subject,
+          if (num < min || (max !== undefined && num > max)) {
+            errorFound = true;
+            const rangeText =
+              max !== undefined ? `between ${min} and ${max}` : `>= ${min}`;
+            ErrorNotification(
+              `Row ${rowNum} (${studentLabel}): ${subjectName} ${fieldLabel} must be ${rangeText}.`
+            );
+            return null;
+          }
+
+          return num;
+        };
+
+        const payload = jsonData.map((student: any, index: number) => {
+          const rowNum = index + 2;
+          const name = String(student["Name"] ?? "").trim();
+          const rawRoll = student["Roll No"];
+          const rollStr =
+            rawRoll === undefined || rawRoll === null
+              ? ""
+              : String(rawRoll).trim();
+
+          const rollMatches = (stdRoll: number | string) => {
+            const sRoll = String(stdRoll ?? "").trim();
+            if (!rollStr || !sRoll) return false;
+            if (sRoll.toLowerCase() === rollStr.toLowerCase()) return true;
+            const n1 = Number(sRoll);
+            const n2 = Number(rollStr);
+            return Number.isFinite(n1) && Number.isFinite(n2) && n1 === n2;
+          };
+
+          const nameMatches = (stdName: string) =>
+            Boolean(name) &&
+            stdName.trim().toLowerCase() === name.toLowerCase();
+
+          const matchedStudent =
+            batchStudents.find(
+              (std) => rollMatches(std.rollNumber) && nameMatches(std.name)
+            ) ||
+            batchStudents.find((std) => rollMatches(std.rollNumber)) ||
+            batchStudents.find((std) => nameMatches(std.name));
+
+          if (!matchedStudent) {
+            errorFound = true;
+            ErrorNotification(
+              `Row ${rowNum}: Student "${name || "Unknown"}" (Roll No: ${rollStr || "N/A"}) not found in this batch.`
+            );
+            return null;
+          }
+
+          const presentRaw = String(student["Present Days"] ?? "").trim();
+          const totalRaw = String(student["Total Days"] ?? "").trim();
+          const presentDays = Number(presentRaw);
+          const totalDays = Number(totalRaw);
+
+          const attendanceInvalid =
+            presentRaw === "" ||
+            totalRaw === "" ||
+            !Number.isInteger(presentDays) ||
+            !Number.isInteger(totalDays) ||
+            presentDays < 0 ||
+            totalDays <= 0 ||
+            presentDays > totalDays;
+
+          if (attendanceInvalid) {
+            errorFound = true;
+            ErrorNotification(
+              `Row ${rowNum} (${matchedStudent.name}): Please enter valid Present Days and Total Days.`
+            );
+            return null;
+          }
+
+          const subjectMap: Record<string, any> = {};
+          const activitySubjectMap: Record<string, any> = {};
+          const skillsSubjectMap: Record<string, any> = {};
+
+          const ensureSubjectEntry = (subjectName: string) => {
+            if (!subjectMap[subjectName]) {
+              subjectMap[subjectName] = {
+                subjectName,
                 theory_marks: 0,
                 practical_marks: 0,
                 periodic_test: 0,
                 note_book: 0,
                 subject_enrichment: 0,
-              };
-            }
-
-            subjectMap[subject].theory_marks = student[key] || 0;
-          }
-
-          if (key.includes("(PRACTICAL)")) {
-            const subject = key.replace("(PRACTICAL)", "").trim();
-
-            if (!subjectMap[subject]) {
-              subjectMap[subject] = {
-                subjectName: subject,
-                theory_marks: 0,
-                practical_marks: 0,
-                periodic_test: 0,
-                note_book: 0,
-                subject_enrichment: 0,
-              };
-            }
-
-            subjectMap[subject].practical_marks = student[key] || 0;
-          }
-          if (key.includes("(PERIODIC TEST)")) {
-            const subject = key.replace("(PERIODIC TEST)", "").trim();
-
-            if (!subjectMap[subject]) {
-              subjectMap[subject] = {
-                subjectName: subject,
-                theory_marks: 0,
-                practical_marks: 0,
-                periodic_test: 0,
-                note_book: 0,
-                subject_enrichment: 0,
-              };
-            }
-
-            subjectMap[subject].periodic_test = student[key] || 0;
-          }
-          if (key.includes("(NOTEBOOK)")) {
-            const subject = key.replace("(NOTEBOOK)", "").trim();
-
-            if (!subjectMap[subject]) {
-              subjectMap[subject] = {
-                subjectName: subject,
-                theory_marks: 0,
-                practical_marks: 0,
-                periodic_test: 0,
-                note_book: 0,
-                subject_enrichment: 0,
-              };
-            }
-
-            subjectMap[subject].note_book = student[key] || 0;
-          }
-          if (key.includes("(SUBJECT ENRICHMENT)")) {
-            const subject = key.replace("(SUBJECT ENRICHMENT)", "").trim();
-
-            if (!subjectMap[subject]) {
-              subjectMap[subject] = {
-                subjectName: subject,
-                theory_marks: 0,
-                practical_marks: 0,
-                periodic_test: 0,
-                note_book: 0,
-                subject_enrichment: 0,
-              };
-            }
-
-            subjectMap[subject].subject_enrichment = student[key] || 0;
-          }
-
-
-if (key.endsWith("(GRADE)")) {
-  const subject = key.replace("(GRADE)", "").trim();
-
-  if (!subjectMap[subject]) {
-    subjectMap[subject] = {
-      subjectName: subject,
-      theory_marks: 0,
-      practical_marks: 0,
-      periodic_test: 0,
-      note_book: 0,
-      subject_enrichment: 0,
-      grade: "",
-    };
-  }
-
-  subjectMap[subject].grade = student[key] || "";
-}
-
-
-          if (key.includes("ACTIVITY")) {
-            const subject = key.replace("(GRADE ACTIVITY)", "").trim();
-
-            if (!activitySubjectMap[subject]) {
-              activitySubjectMap[subject] = {
-                subjectName: subject,
                 grade: "",
               };
             }
+          };
 
-            activitySubjectMap[subject].grade = student[key] || "";
-          }
-
-          if (key.includes("SKILLS")) {
-            const subject = key.replace("(GRADE SKILLS)", "").trim();
-
-            if (!skillsSubjectMap[subject]) {
-              skillsSubjectMap[subject] = {
-                subjectName: subject,
-                grade: "",
-              };
+          Object.keys(student).forEach((rawKey) => {
+            const key = rawKey.trim();
+            if (
+              key === "Name" ||
+              key === "Roll No" ||
+              key === "Present Days" ||
+              key === "Total Days" ||
+              key === "__rowNum__" ||
+              key.startsWith("__EMPTY")
+            ) {
+              return;
             }
 
-            skillsSubjectMap[subject].grade = student[key] || "";
+            let match: RegExpMatchArray | null = null;
+
+            if ((match = key.match(/^(.*?)\s*\(THEORY\)$/i))) {
+              const subject = match[1].trim();
+              ensureSubjectEntry(subject);
+              subjectMap[subject].theory_marks = student[rawKey];
+            } else if ((match = key.match(/^(.*?)\s*\(PERIODIC TEST\)$/i))) {
+              const subject = match[1].trim();
+              ensureSubjectEntry(subject);
+              subjectMap[subject].periodic_test = student[rawKey];
+            } else if ((match = key.match(/^(.*?)\s*\(NOTEBOOK\)$/i))) {
+              const subject = match[1].trim();
+              ensureSubjectEntry(subject);
+              subjectMap[subject].note_book = student[rawKey];
+            } else if (
+              (match = key.match(/^(.*?)\s*\(SUBJECT ENRICHMENT\)$/i))
+            ) {
+              const subject = match[1].trim();
+              ensureSubjectEntry(subject);
+              subjectMap[subject].subject_enrichment = student[rawKey];
+            } else if ((match = key.match(/^(.*?)\s*\(PRACTICAL\)$/i))) {
+              const subject = match[1].trim();
+              ensureSubjectEntry(subject);
+              subjectMap[subject].practical_marks = student[rawKey];
+            } else if ((match = key.match(/^(.*?)\s*\(GRADE ACTIVITY\)$/i))) {
+              const subject = match[1].trim();
+              if (!activitySubjectMap[subject]) {
+                activitySubjectMap[subject] = { subjectName: subject, grade: "" };
+              }
+              activitySubjectMap[subject].grade = String(
+                student[rawKey] ?? ""
+              ).trim();
+            } else if ((match = key.match(/^(.*?)\s*\(GRADE SKILLS\)$/i))) {
+              const subject = match[1].trim();
+              if (!skillsSubjectMap[subject]) {
+                skillsSubjectMap[subject] = { subjectName: subject, grade: "" };
+              }
+              skillsSubjectMap[subject].grade = String(
+                student[rawKey] ?? ""
+              ).trim();
+            } else if ((match = key.match(/^(.*?)\s*\(GRADE\)$/i))) {
+              const subject = match[1].trim();
+              ensureSubjectEntry(subject);
+              subjectMap[subject].grade = String(student[rawKey] ?? "").trim();
+            }
+          });
+
+          const rawMarks = Object.values(subjectMap);
+
+          if (!rawMarks.length) {
+            errorFound = true;
+            ErrorNotification(
+              `Row ${rowNum} (${matchedStudent.name}): No subject columns found. Please use the downloaded Excel template.`
+            );
+            return null;
           }
+
+          const allowedSubjects = batchSubjects.map((subject) =>
+            subject.name.trim().toLowerCase()
+          );
+
+          const invalidSubjects = rawMarks.filter(
+            (item: any) =>
+              !allowedSubjects.includes(item.subjectName.trim().toLowerCase())
+          );
+
+          if (invalidSubjects.length > 0) {
+            errorFound = true;
+            ErrorNotification(
+              `Invalid subjects for this batch: ${invalidSubjects
+                .map((item: any) => item.subjectName)
+                .join(", ")}`
+            );
+            return null;
+          }
+
+          const validatedMarks: any[] = [];
+          for (const item of rawMarks) {
+            const subjectType = getSubjectType(item.subjectName ?? "");
+            if (isCoScholastic(subjectType)) {
+              validatedMarks.push({
+                ...item,
+                subjectType,
+                theory_marks: 0,
+                periodic_test: 0,
+                note_book: 0,
+                subject_enrichment: 0,
+                practical_marks: 0,
+                obtained_marks: 0,
+                grade: String(item.grade ?? "").trim(),
+              });
+              continue;
+            }
+
+            const theory = parseNumericMark(
+              item.theory_marks,
+              rowNum,
+              matchedStudent.name,
+              item.subjectName,
+              "Theory",
+              0
+            );
+            const periodic = parseNumericMark(
+              item.periodic_test,
+              rowNum,
+              matchedStudent.name,
+              item.subjectName,
+              "Periodic Test",
+              0,
+              10
+            );
+            const notebook = parseNumericMark(
+              item.note_book,
+              rowNum,
+              matchedStudent.name,
+              item.subjectName,
+              "Notebook",
+              0,
+              5
+            );
+            const enrichment = parseNumericMark(
+              item.subject_enrichment,
+              rowNum,
+              matchedStudent.name,
+              item.subjectName,
+              "Subject Enrichment",
+              0,
+              5
+            );
+
+            if (
+              theory === null ||
+              periodic === null ||
+              notebook === null ||
+              enrichment === null
+            ) {
+              return null;
+            }
+
+            validatedMarks.push({
+              ...item,
+              subjectType,
+              theory_marks: theory,
+              periodic_test: periodic,
+              note_book: notebook,
+              subject_enrichment: enrichment,
+              grade: "",
+            });
+          }
+
+          const marks = getNormalizedMarks(validatedMarks);
+          const overall = calculateOverall(marks);
+          const rawActivity = Object.values(activitySubjectMap);
+          const rawSkills = Object.values(skillsSubjectMap);
+
+          return {
+            name: selectedExam,
+            batch: props.batchId,
+            student: matchedStudent._id,
+            marks,
+            date: resultDate ? resultDate.toISOString() : null,
+            rollNumber: rollStr || String(matchedStudent.rollNumber ?? ""),
+            session: session,
+            presentDays,
+            totalDays,
+            activity: rawActivity,
+            skills: rawSkills,
+            ...overall,
+          };
         });
 
-        const rawMarks = Object.values(subjectMap);
+        const finalPayload = payload.filter((p: any) => p !== null);
 
-
-const allowedSubjects = batchSubjects.map((subject) =>
-  subject.name.trim().toLowerCase()
-);
-
-const invalidSubjects = rawMarks.filter(
-  (item: any) =>
-    !allowedSubjects.includes(
-      item.subjectName.trim().toLowerCase()
-    )
-);
-
-if (invalidSubjects.length > 0) {
-  errorFound = true;
-
-  ErrorNotification(
-    `Invalid subjects for this batch: ${invalidSubjects
-      .map((item: any) => item.subjectName)
-      .join(", ")}`
-  );
-
-  return null;
-}
-
-        const typedRawMarks = rawMarks.map((item: any) => ({
-  ...item,
-  subjectType: getSubjectType(item.subjectName ?? ""),
-}));
-        const rawActivity = Object.values(activitySubjectMap);
-        const rawSkills = Object.values(skillsSubjectMap);
-        const overall = calculateOverall(rawMarks);
-
-        if (!rawMarks.length) {
-          return null;
+        if (errorFound || finalPayload.length === 0) {
+          setStudentsPayload([]);
+          setFile(null);
+          return;
         }
 
-        // const marks = processMarks(rawMarks);
-        const marks = getNormalizedMarks(typedRawMarks);
-
-        return {
-          name: selectedExam,
-          batch: props.batchId,
-          student: batchStudents.find(
-            (std: any) =>
-              std.name.toUpperCase() === name?.toUpperCase() ||
-              Number(std.rollNumber) === Number(roll),
-          )?._id,
-       
-          marks,
-          date: resultDate ? resultDate.toISOString() : null,
-          rollNumber: roll.toString(),
-          session: session,
-          presentDays: presentDays,
-totalDays: totalDays,
-          activity: rawActivity,
-          skills: rawSkills,
-          ...overall,
-        };
-      });
-
-      // null values hatao
-      const finalPayload = payload.filter((p: any) => p !== null);
-
-      console.log("finalPayload : ", finalPayload);
-
-      setStudentsPayload(finalPayload);
-
-      if (!errorFound) {
-        SuccessNotification("File processed successfully ✅");
+        setStudentsPayload(finalPayload);
+        SuccessNotification(
+          `File processed successfully (${finalPayload.length} students ready)`
+        );
+      } catch (err) {
+        console.error("Excel parse error:", err);
+        setStudentsPayload([]);
+        setFile(null);
+        ErrorNotification("Failed to read Excel file. Please check the file format.");
       }
     };
 
-    reader.readAsBinaryString(file);
+    reader.readAsArrayBuffer(selectedFile);
   };
 
   const CreateMarksheet = () => {
     if (studentsPayload.length === 0) {
-      // alert("No valid data found!");
       ErrorNotification("No valid data found!");
       return;
     }
-    console.log("🚀 API PAYLOAD:", studentsPayload);
-    CreateExamMarksheetForExcel(studentsPayload)
-      .then((x: any) => {
-        console.log("x :", x);
-        // GetResult()
-        const newMarksheet = x.map((item: any) => item.marksheet);
 
-        // 👉 update state without API call
-        setAllMarksheet((prev) => [...prev, ...newMarksheet]);
+    if (!selectedExam || !resultDate || !session.trim()) {
+      ErrorNotification("Please select Exam, Result Date, and Session!");
+      return;
+    }
+
+    const finalPayload = studentsPayload.map((item) => ({
+      ...item,
+      name: selectedExam,
+      date: resultDate.toISOString(),
+      session: session.trim(),
+    }));
+
+    setIsUploading(true);
+    CreateExamMarksheetForExcel(finalPayload)
+      .then((x: any) => {
+        const newMarksheets = x
+          .map((item: any) => item?.marksheet)
+          .filter(Boolean);
+
+        setAllMarksheet((prev) => [...prev, ...newMarksheets]);
+        setFilterExam(selectedExam);
 
         SuccessNotification("Marksheet Created Success!!");
+        setFile(null);
+        setStudentsPayload([]);
         setOpenUploadModal(false);
       })
       .catch((e: any) => {
         console.log(e);
-        setOpenUploadModal(false);
+        ErrorNotification(
+          e?.response?.data?.message ||
+            e?.message ||
+            "Failed to create marksheets!"
+        );
+      })
+      .finally(() => {
+        setIsUploading(false);
       });
   };
 
@@ -1262,7 +1437,11 @@ totalDays: midMarksheet?.totalDays ?? 0,
 
       <Modal
         opened={openUploadModal}
-        onClose={() => setOpenUploadModal(false)}
+        onClose={() => {
+          setOpenUploadModal(false);
+          setFile(null);
+          setStudentsPayload([]);
+        }}
         title="Upload Marksheet"
         centered
         size="lg"
@@ -1349,19 +1528,24 @@ totalDays: midMarksheet?.totalDays ?? 0,
                     type="file"
                     accept=".xlsx,.xls"
                     style={{ display: "none" }}
-                    // onChange={(e: any) => {
-                    //   setFile(e.target.files[0]);
-                    // }}
+                    onClick={(e: any) => {
+                      e.target.value = "";
+                    }}
                     onChange={(e: any) => {
-                      const selectedFile = e.target.files[0];
-                      setFile(selectedFile);
+                      const selectedFile = e.target.files?.[0];
+                      setFile(selectedFile ?? null);
 
                       if (selectedFile) {
-                        handleFileUpload(selectedFile); // 👈 YAHAN CALL
+                        handleFileUpload(selectedFile);
                       }
                     }}
-                    disabled={!selectedExam} // 👈 condition
+                    disabled={!selectedExam}
                   />
+                  {file && studentsPayload.length > 0 && (
+                    <Text fz={12} c="green" fw={600} mt={8}>
+                      {file.name} ({studentsPayload.length} students ready)
+                    </Text>
+                  )}
                 </Box>
               </Stack>
             </Flex>
@@ -1374,7 +1558,15 @@ totalDays: midMarksheet?.totalDays ?? 0,
             style={{
               background: "linear-gradient(135deg, #4B65F6, #6A5ACD)",
             }}
-            disabled={!file || !selectedExam || !resultDate || !session}
+            loading={isUploading}
+            disabled={
+              !file ||
+              !selectedExam ||
+              !resultDate ||
+              !session.trim() ||
+              studentsPayload.length === 0 ||
+              isUploading
+            }
             onClick={() => CreateMarksheet()}
           >
             Upload & Generate
