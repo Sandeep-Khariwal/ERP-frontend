@@ -46,13 +46,17 @@ export function UpdateTeacher(
     phoneNumber: string | string[];
     subjects: string[];
     batchId?: string;
+    email?: string;
+    newPassword?: string;
   }
 ) {
   return new Promise((resolve, reject) => {
     ApiHelper.put(`${process.env.URL}/api/v1/teacher/update/${teacherId}`, data)
       .then((response) => {
+        clearInFlightRequest(`teacher-by-id:${teacherId}`);
         if (data.batchId) {
           clearInFlightRequest(`batch-subjects:${data.batchId}`);
+          clearInFlightRequest(`batch-teachers:${data.batchId}`);
         }
         resolve(response);
       })

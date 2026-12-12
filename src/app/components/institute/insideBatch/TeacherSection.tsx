@@ -15,13 +15,21 @@ import {
   Modal,
   MultiSelect,
   Pagination,
+  PasswordInput,
   Select,
   Stack,
   Table,
   Text,
   TextInput,
 } from "@mantine/core";
-import { IconDotsVertical, IconMessage, IconChalkboard, IconUserCircle, IconUserMinus, IconEdit } from "@tabler/icons-react";
+import {
+  IconDotsVertical,
+  IconMessage,
+  IconChalkboard,
+  IconUserCircle,
+  IconUserMinus,
+  IconEdit,
+} from "@tabler/icons-react";
 import React, { useEffect, useMemo, useState } from "react";
 import { RemoveStudentFromBatch } from "@/axios/student/StudentDeleteApi";
 import {
@@ -45,6 +53,9 @@ import { subjectBadge } from "../../dashboard/subjectColorMap";
 
 const ROWS_PER_PAGE = 6;
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_TEACHER_PASSWORD_LENGTH = 6;
+
 const TeachersSection = (props: {
   batchId?: string;
   batchName?: string;
@@ -53,6 +64,7 @@ const TeachersSection = (props: {
   teachers?: {
     _id: string;
     name: string;
+    email?: string;
     phoneNumber: string;
     subjects: { _id: string; name: string; batchId: string }[];
   }[];
@@ -62,6 +74,7 @@ const TeachersSection = (props: {
       {
         _id: string;
         name: string;
+        email?: string;
         phoneNumber: string;
         instituteBatches: string[];
         subjects: { _id: string; name: string; batchId: string }[];
@@ -73,6 +86,7 @@ const TeachersSection = (props: {
       {
         _id: string;
         name: string;
+        email?: string;
         phoneNumber: string;
         instituteBatches: string[];
         subjects: { _id: string; name: string; batchId: string }[];
@@ -94,6 +108,7 @@ const TeachersSection = (props: {
     {
       _id: string;
       name: string;
+      email?: string;
       phoneNumber: string;
       subjects: { _id: string; name: string; batchId: string }[];
     }[]
@@ -103,21 +118,34 @@ const TeachersSection = (props: {
   const [editTeacherId, setEditTeacherId] = useState<{
     _id: string;
     name: string;
+    email?: string;
     phoneNumber: string;
     subjects: any[];
     instituteBatches?: string[];
   }>({
     _id: "",
     name: "",
+    email: "",
     phoneNumber: "",
     subjects: [],
     instituteBatches: [],
   });
+  const [newPassword, setNewPassword] = useState<string>("");
+  const [confirmPassword, setConfirmPassword] = useState<string>("");
+  const [formErrors, setFormErrors] = useState<{
+    name?: string;
+    phone?: string;
+    email?: string;
+    newPassword?: string;
+    confirmPassword?: string;
+    apiError?: string;
+  }>({});
   const [selectedModalBatchId, setSelectedModalBatchId] = useState<string>("");
   const [modalBatchSubjects, setModalBatchSubjects] = useState<
     { name: string; _id: string }[]
   >([]);
-  const [isLoadingModalSubjects, setIsLoadingModalSubjects] = useState<boolean>(false);
+  const [isLoadingModalSubjects, setIsLoadingModalSubjects] =
+    useState<boolean>(false);
   const [subjects, setSubjects] = useState<{ name: string; _id: string }[]>([]);
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
   const [teacherForm, setTeacherForm] = useState<{
@@ -172,10 +200,10 @@ const TeachersSection = (props: {
         // Preselect valid existing subjects for this teacher in this batch
         const batchSubIds = new Set(list.map((s) => s._id));
         const teacherSubs = (editTeacherId?.subjects || []).map((s: any) =>
-          typeof s === "object" ? s._id : s
+          typeof s === "object" ? s._id : s,
         );
         const matchingSubs = teacherSubs.filter((id: string) =>
-          batchSubIds.has(id)
+          batchSubIds.has(id),
         );
         setSelectedSubjectIds(matchingSubs);
         setIsLoadingModalSubjects(false);
@@ -217,14 +245,17 @@ const TeachersSection = (props: {
             });
 
           const { teachers } = x;
-          const teachersData = (Array.isArray(teachers) ? teachers : []).map((s: any) => {
-            return {
-              _id: s._id,
-              name: s.name,
-              phoneNumber: s.phoneNumber,
-              subjects: s.subjects,
-            };
-          });
+          const teachersData = (Array.isArray(teachers) ? teachers : []).map(
+            (s: any) => {
+              return {
+                _id: s._id,
+                name: s.name,
+                email: s.email || "",
+                phoneNumber: s.phoneNumber,
+                subjects: s.subjects,
+              };
+            },
+          );
 
           setTeachers(teachersData);
         })
@@ -257,14 +288,14 @@ const TeachersSection = (props: {
         props.setOriginalArrayOfTeachers &&
           props.setOriginalArrayOfTeachers((prev) => {
             const filteredData = prev.filter(
-              (teach) => teach._id !== deletingTeacherId
+              (teach) => teach._id !== deletingTeacherId,
             );
             return filteredData;
           });
         props.setTeachersInDashboard &&
           props.setTeachersInDashboard((prev) => {
             const filteredData = prev.filter(
-              (teach) => teach._id !== deletingTeacherId
+              (teach) => teach._id !== deletingTeacherId,
             );
             return filteredData;
           });
@@ -278,24 +309,96 @@ const TeachersSection = (props: {
       });
   };
 
+  const closeEditModal = () => {
+    setEditTeacher(false);
+    setNewPassword("");
+    setConfirmPassword("");
+    setFormErrors({});
+  };
+
   const editTeacherData = () => {
-    if (!editTeacherId._id) return;
-    setIsLoading(true);
+    if (!editTeacherId._id || isLoading) return;
 
     const phoneValue = Array.isArray(editTeacherId.phoneNumber)
       ? editTeacherId.phoneNumber[0] || ""
-      : editTeacherId.phoneNumber;
+      : editTeacherId.phoneNumber || "";
 
-    UpdateTeacher(editTeacherId._id, {
-      name: editTeacherId.name,
+    const trimmedName = (editTeacherId.name || "").trim();
+    const trimmedEmail = (editTeacherId.email || "").trim().toLowerCase();
+    const errors: {
+      name?: string;
+      phone?: string;
+      email?: string;
+      newPassword?: string;
+      confirmPassword?: string;
+      apiError?: string;
+    } = {};
+
+    if (!trimmedName) {
+      errors.name = "Name is required.";
+    }
+
+    if (!phoneValue.trim()) {
+      errors.phone = "Phone number is required.";
+    }
+
+    if (!trimmedEmail) {
+      errors.email = "Email address is required.";
+    } else if (!EMAIL_REGEX.test(trimmedEmail)) {
+      errors.email = "Please enter a valid email address.";
+    }
+
+    const hasPasswordInput =
+      newPassword.length > 0 || confirmPassword.length > 0;
+    if (hasPasswordInput) {
+      if (!newPassword) {
+        errors.newPassword = "Please enter a new password.";
+      } else if (
+        newPassword.length < MIN_TEACHER_PASSWORD_LENGTH ||
+        !newPassword.trim()
+      ) {
+        errors.newPassword = `Password must be at least ${MIN_TEACHER_PASSWORD_LENGTH} characters long.`;
+      }
+
+      if (!confirmPassword) {
+        errors.confirmPassword = "Please confirm the new password.";
+      } else if (newPassword && newPassword !== confirmPassword) {
+        errors.confirmPassword = "Passwords do not match.";
+      }
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(errors);
+      return;
+    }
+
+    setFormErrors({});
+    setIsLoading(true);
+
+    const payload: {
+      name: string;
+      phoneNumber: string | string[];
+      subjects: string[];
+      batchId?: string;
+      email: string;
+      newPassword?: string;
+    } = {
+      name: trimmedName,
       phoneNumber: phoneValue,
       subjects: selectedSubjectIds,
       batchId: selectedModalBatchId || undefined,
-    })
+      email: trimmedEmail,
+    };
+
+    if (newPassword.length > 0) {
+      payload.newPassword = newPassword;
+    }
+
+    UpdateTeacher(editTeacherId._id, payload)
       .then((res: any) => {
         SuccessNotification("Teacher updated successfully!");
         setIsLoading(false);
-        setEditTeacher(false);
+        closeEditModal();
 
         if (props.onRefreshTeachers) {
           props.onRefreshTeachers();
@@ -310,13 +413,14 @@ const TeachersSection = (props: {
                   ? {
                       ...t,
                       name: updatedTeacher.name,
+                      email: updatedTeacher.email ?? payload.email,
                       phoneNumber: updatedTeacher.phoneNumber,
                       instituteBatches:
                         updatedTeacher.instituteBatches || t.instituteBatches,
                       subjects: updatedTeacher.subjects || t.subjects,
                     }
-                  : t
-              )
+                  : t,
+              ),
             );
           }
           if (props.setTeachersInDashboard) {
@@ -326,13 +430,14 @@ const TeachersSection = (props: {
                   ? {
                       ...t,
                       name: updatedTeacher.name,
+                      email: updatedTeacher.email ?? payload.email,
                       phoneNumber: updatedTeacher.phoneNumber,
                       instituteBatches:
                         updatedTeacher.instituteBatches || t.instituteBatches,
                       subjects: updatedTeacher.subjects || t.subjects,
                     }
-                  : t
-              )
+                  : t,
+              ),
             );
           }
           setTeachers((prev) =>
@@ -341,20 +446,31 @@ const TeachersSection = (props: {
                 ? {
                     ...t,
                     name: updatedTeacher.name,
+                    email: updatedTeacher.email ?? payload.email,
                     phoneNumber: updatedTeacher.phoneNumber,
                     subjects: updatedTeacher.subjects || t.subjects,
                   }
-                : t
-            )
+                : t,
+            ),
           );
         }
       })
       .catch((e: any) => {
         console.error("Update teacher failed:", e);
         setIsLoading(false);
-        ErrorNotification(
-          e?.response?.data?.message || "Failed to update teacher"
-        );
+        const backendMessage =
+          e?.response?.data?.message || "Failed to update teacher";
+        if (backendMessage.toLowerCase().includes("email")) {
+          setFormErrors({ email: backendMessage, apiError: backendMessage });
+        } else if (backendMessage.toLowerCase().includes("password")) {
+          setFormErrors({
+            newPassword: backendMessage,
+            apiError: backendMessage,
+          });
+        } else {
+          setFormErrors({ apiError: backendMessage });
+        }
+        ErrorNotification(backendMessage);
       });
   };
 
@@ -411,31 +527,8 @@ const TeachersSection = (props: {
           fz={15}
           style={{ minWidth: 640 }}
         >
-        <Table.Thead
-          bg={"#F7F9FC"}
-        >
-          <Table.Tr>
-            <Table.Th
-              style={{
-                fontFamily: "Roboto",
-                fontWeight: 600,
-                color: "#64748B",
-                fontSize: 13,
-              }}
-            >
-              Name
-            </Table.Th>
-            <Table.Th
-              style={{
-                fontFamily: "Roboto",
-                fontWeight: 600,
-                color: "#64748B",
-                fontSize: 13,
-              }}
-            >
-              Phone Number
-            </Table.Th>
-            {props.batchMap && (
+          <Table.Thead bg={"#F7F9FC"}>
+            <Table.Tr>
               <Table.Th
                 style={{
                   fontFamily: "Roboto",
@@ -444,10 +537,8 @@ const TeachersSection = (props: {
                   fontSize: 13,
                 }}
               >
-                Subject
+                Name
               </Table.Th>
-            )}
-            {props.batchMap && (
               <Table.Th
                 style={{
                   fontFamily: "Roboto",
@@ -456,181 +547,222 @@ const TeachersSection = (props: {
                   fontSize: 13,
                 }}
               >
-                Classes
+                Phone Number
               </Table.Th>
-            )}
-            <Table.Th
-              style={{
-                fontFamily: "Roboto",
-                fontWeight: 600,
-                color: "#64748B",
-                fontSize: 13,
-              }}
-            >
-              Message
-            </Table.Th>
-            {props.userType === UserType.OTHERS && (
-              <Table.Th
-                style={{
-                  fontFamily: "Roboto",
-                  fontWeight: 600,
-                  color: "#64748B",
-                  fontSize: 13,
-
-                }}
-              >
-                Action
-              </Table.Th>
-            )}
-          </Table.Tr>
-        </Table.Thead>
-        <tbody>
-          {pagedTeachers.map((item: any, index: number) => {
-            return (
-              <Table.Tr
-                key={index}
-                style={{
-                  fontFamily: "Nunito",
-                  borderBottom: "1px solid #F1F5F9",
-                }}
-              >
-                <Table.Td
+              {props.batchMap && (
+                <Table.Th
                   style={{
-                    color: item.isInActive ? "#bebebe" : "#33415C",
+                    fontFamily: "Roboto",
                     fontWeight: 600,
-                    padding: "1rem",
+                    color: "#64748B",
+                    fontSize: 13,
                   }}
-                  ta={"start"}
                 >
-                  <Flex align="center" gap={10}>
-                    <Avatar radius="xl" size={36} color="blue">
-                      {(item.name || "?").charAt(0).toUpperCase()}
-                    </Avatar>
-                    {item.name}
-                  </Flex>
-                </Table.Td>
-                <Table.Td
+                  Subject
+                </Table.Th>
+              )}
+              {props.batchMap && (
+                <Table.Th
                   style={{
-                    color: item.isInActive ? "#bebebe" : "#5B6B8C",
-                    fontWeight: 500,
+                    fontFamily: "Roboto",
+                    fontWeight: 600,
+                    color: "#64748B",
+                    fontSize: 13,
                   }}
-                  ta={"start"}
                 >
-                  {item.phoneNumber[0]}
-                </Table.Td>
-                {props.batchMap && (
+                  Classes
+                </Table.Th>
+              )}
+              <Table.Th
+                style={{
+                  fontFamily: "Roboto",
+                  fontWeight: 600,
+                  color: "#64748B",
+                  fontSize: 13,
+                }}
+              >
+                Message
+              </Table.Th>
+              {props.userType === UserType.OTHERS && (
+                <Table.Th
+                  style={{
+                    fontFamily: "Roboto",
+                    fontWeight: 600,
+                    color: "#64748B",
+                    fontSize: 13,
+                  }}
+                >
+                  Action
+                </Table.Th>
+              )}
+            </Table.Tr>
+          </Table.Thead>
+          <tbody>
+            {pagedTeachers.map((item: any, index: number) => {
+              return (
+                <Table.Tr
+                  key={index}
+                  style={{
+                    fontFamily: "Nunito",
+                    borderBottom: "1px solid #F1F5F9",
+                  }}
+                >
+                  <Table.Td
+                    style={{
+                      color: item.isInActive ? "#bebebe" : "#33415C",
+                      fontWeight: 600,
+                      padding: "1rem",
+                    }}
+                    ta={"start"}
+                  >
+                    <Flex align="center" gap={10}>
+                      <Avatar radius="xl" size={36} color="blue">
+                        {(item.name || "?").charAt(0).toUpperCase()}
+                      </Avatar>
+                      <Stack gap={1}>
+                        <Text fw={600} fz={14}>
+                          {item.name}
+                        </Text>
+                        {item.email ? (
+                          <Text
+                            fz={12}
+                            fw={400}
+                            c={item.isInActive ? "#bebebe" : "#64748B"}
+                          >
+                            {item.email}
+                          </Text>
+                        ) : null}
+                      </Stack>
+                    </Flex>
+                  </Table.Td>
+                  <Table.Td
+                    style={{
+                      color: item.isInActive ? "#bebebe" : "#5B6B8C",
+                      fontWeight: 500,
+                    }}
+                    ta={"start"}
+                  >
+                    {item.phoneNumber[0]}
+                  </Table.Td>
+                  {props.batchMap && (
+                    <Table.Td ta={"start"}>
+                      <Flex gap={6} wrap="wrap">
+                        {(item.subjects || [])
+                          .slice(0, 2)
+                          .map((sub: any, i: number) => {
+                            const style = subjectBadge(sub.name);
+                            return (
+                              <Badge
+                                key={i}
+                                variant="light"
+                                radius="sm"
+                                styles={{
+                                  root: {
+                                    backgroundColor: style.bg,
+                                    color: style.fg,
+                                  },
+                                }}
+                              >
+                                {sub.name}
+                              </Badge>
+                            );
+                          })}
+                      </Flex>
+                    </Table.Td>
+                  )}
+                  {props.batchMap && (
+                    <Table.Td ta={"start"} c={"#5B6B8C"} fz={13}>
+                      {(item.instituteBatches || [])
+                        .map((id: string) => props.batchMap!.get(id))
+                        .filter(Boolean)
+                        .join(", ") || "—"}
+                    </Table.Td>
+                  )}
                   <Table.Td ta={"start"}>
-                    <Flex gap={6} wrap="wrap">
-                      {(item.subjects || []).slice(0, 2).map((sub: any, i: number) => {
-                        const style = subjectBadge(sub.name);
-                        return (
-                          <Badge
-                            key={i}
-                            variant="light"
-                            radius="sm"
-                            styles={{
-                              root: {
-                                backgroundColor: style.bg,
-                                color: style.fg,
-                              },
-                            }}
+                    <a href={`sms:${item.phoneNumber[0]}?body=Hello!, `}>
+                      <Flex
+                        align="center"
+                        justify="center"
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: "10px",
+                          background: "#EAF1FF",
+                        }}
+                      >
+                        <IconMessage
+                          size={17}
+                          cursor="pointer"
+                          color="#2F6FED"
+                        />
+                      </Flex>
+                    </a>
+                  </Table.Td>
+                  {props.userType === UserType.OTHERS && (
+                    <Table.Td style={{ cursor: "pointer" }}>
+                      {/* <Menu> */}
+                      <Menu
+                        shadow="md"
+                        width={210}
+                        position="bottom-end"
+                        withArrow={false}
+                        radius="md"
+                      >
+                        <Menu.Target>
+                          <Flex
+                            align={"center"}
+                            justify={"center"}
+                            w={"2rem"}
+                            py={3}
+                            bg="#FFFFFF"
                           >
-                            {sub.name}
-                          </Badge>
-                        );
-                      })}
-                    </Flex>
-                  </Table.Td>
-                )}
-                {props.batchMap && (
-                  <Table.Td ta={"start"} c={"#5B6B8C"} fz={13}>
-                    {(item.instituteBatches || [])
-                      .map((id: string) => props.batchMap!.get(id))
-                      .filter(Boolean)
-                      .join(", ") || "—"}
-                  </Table.Td>
-                )}
-                <Table.Td ta={"start"}>
-                  <a href={`sms:${item.phoneNumber[0]}?body=Hello!, `}>
-                    <Flex
-                      align="center"
-                      justify="center"
-                      style={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: "10px",
-                        background: "#EAF1FF",
-                      }}
-                    >
-                      <IconMessage size={17} cursor="pointer" color="#2F6FED" />
-                    </Flex>
-                  </a>
-                </Table.Td>
-                {props.userType === UserType.OTHERS && (
-                  <Table.Td style={{ cursor: "pointer" }}>
-                    {/* <Menu> */}
-<Menu
-  shadow="md"
-  width={210}
-  position="bottom-end"
-  withArrow={false}
-  radius="md"
->
-                      <Menu.Target>
-                        <Flex
-                          align={"center"}
-                          justify={"center"}
-                          w={"2rem"}
-                          py={3}
-                          bg="#FFFFFF"
+                            <IconDotsVertical />
+                          </Flex>
+                        </Menu.Target>
+                        {/* <Menu.Dropdown> */}
+                        <Menu.Dropdown
+                          styles={{
+                            dropdown: {
+                              padding: "6px",
+                              border: "1px solid #E2E8F0",
+                              borderRadius: "12px",
+                              boxShadow: "0 8px 24px rgba(15, 23, 42, 0.10)",
+                              fontFamily: "Roboto, sans-serif",
+                            },
+                          }}
                         >
-                          <IconDotsVertical />
-                        </Flex>
-                      </Menu.Target>
-                      {/* <Menu.Dropdown> */}
-                      <Menu.Dropdown
-  styles={{
-    dropdown: {
-      padding: "6px",
-      border: "1px solid #E2E8F0",
-      borderRadius: "12px",
-      boxShadow: "0 8px 24px rgba(15, 23, 42, 0.10)",
-      fontFamily: "Roboto, sans-serif",
-    },
-  }}
->
-                        {!props.fromInstituteTeacherSection && (
-                          <Menu.Item
-                            leftSection={<IconUserCircle size={18} stroke={1.7} />}
-  styles={{
-    item: {
-      fontFamily: "Roboto, sans-serif",
-      fontSize: "14px",
-      fontWeight: 500,
-      color: "#334155",
-      borderRadius: "8px",
-      padding: "10px 12px",
-    },
-    itemLabel: {
-      fontFamily: "Roboto, sans-serif",
-    },
-  }}
+                          {!props.fromInstituteTeacherSection && (
+                            <Menu.Item
+                              leftSection={
+                                <IconUserCircle size={18} stroke={1.7} />
+                              }
+                              styles={{
+                                item: {
+                                  fontFamily: "Roboto, sans-serif",
+                                  fontSize: "14px",
+                                  fontWeight: 500,
+                                  color: "#334155",
+                                  borderRadius: "8px",
+                                  padding: "10px 12px",
+                                },
+                                itemLabel: {
+                                  fontFamily: "Roboto, sans-serif",
+                                },
+                              }}
+                              onClick={() => {
+                                props.setSelectTeacherId &&
+                                  props.setSelectTeacherId(item._id);
+                                //   props.setShowSelectedScreen(Screen.VIEWPROFILE);
+                              }}
+                            >
+                              <Flex align={"center"} gap={10}>
+                                {/* <FaUserCircle size={20} /> */}
+                                <Text>View Profile</Text>
+                              </Flex>
+                            </Menu.Item>
+                          )}
 
-                            onClick={() => {
-                              props.setSelectTeacherId &&
-                                props.setSelectTeacherId(item._id);
-                              //   props.setShowSelectedScreen(Screen.VIEWPROFILE);
-                            }}
-                          >
-                            <Flex align={"center"} gap={10}>
-                              {/* <FaUserCircle size={20} /> */}
-                              <Text>View Profile</Text>
-                            </Flex>
-                          </Menu.Item>
-                        )}
-                       
-
-                        {/* <Menu.Item
+                          {/* <Menu.Item
                           onClick={() => {
                             setShowWarning(true);
                             setDeletingTeacherId(item._id);
@@ -656,66 +788,74 @@ const TeachersSection = (props: {
                             </Text>
                           </Flex>
                         </Menu.Item> */}
-                        <Menu.Item
-  color="red"
-  leftSection={<IconUserMinus size={18} stroke={1.7} />}
-  styles={{
-    item: {
-      fontFamily: "Roboto, sans-serif",
-      fontSize: "14px",
-      fontWeight: 500,
-      borderRadius: "8px",
-      padding: "10px 12px",
-    },
-    itemLabel: {
-      fontFamily: "Roboto, sans-serif",
-    },
-  }}
-  onClick={() => {
-    setShowWarning(true);
-    setDeletingTeacherId(item._id);
-  }}
->
-  Remove Teacher
-</Menu.Item>
-                        <Menu.Item
-  leftSection={<IconEdit size={18} stroke={1.7} />}
-  styles={{
-    item: {
-      fontFamily: "Roboto, sans-serif",
-      fontSize: "14px",
-      fontWeight: 500,
-      color: "#334155",
-      borderRadius: "8px",
-      padding: "10px 12px",
-    },
-    itemLabel: {
-      fontFamily: "Roboto, sans-serif",
-    },
-  }}
-  onClick={() => {
-    const defaultBatch =
-      props.batchId ||
-      (item.instituteBatches && item.instituteBatches[0]) ||
-      (props.batches && props.batches[0]?._id) ||
-      "";
-    setEditTeacherId(item);
-    setSelectedModalBatchId(defaultBatch);
-    setEditTeacher(true);
-  }}
->
-  Edit Teacher
-</Menu.Item>
-                      </Menu.Dropdown>
-                      
-                    </Menu>
-                  </Table.Td>
-                )}
-              </Table.Tr>
-            );
-          })}
-        </tbody>
-      </Table>
+                          <Menu.Item
+                            color="red"
+                            leftSection={
+                              <IconUserMinus size={18} stroke={1.7} />
+                            }
+                            styles={{
+                              item: {
+                                fontFamily: "Roboto, sans-serif",
+                                fontSize: "14px",
+                                fontWeight: 500,
+                                borderRadius: "8px",
+                                padding: "10px 12px",
+                              },
+                              itemLabel: {
+                                fontFamily: "Roboto, sans-serif",
+                              },
+                            }}
+                            onClick={() => {
+                              setShowWarning(true);
+                              setDeletingTeacherId(item._id);
+                            }}
+                          >
+                            Remove Teacher
+                          </Menu.Item>
+                          <Menu.Item
+                            leftSection={<IconEdit size={18} stroke={1.7} />}
+                            styles={{
+                              item: {
+                                fontFamily: "Roboto, sans-serif",
+                                fontSize: "14px",
+                                fontWeight: 500,
+                                color: "#334155",
+                                borderRadius: "8px",
+                                padding: "10px 12px",
+                              },
+                              itemLabel: {
+                                fontFamily: "Roboto, sans-serif",
+                              },
+                            }}
+                            onClick={() => {
+                              const defaultBatch =
+                                props.batchId ||
+                                (item.instituteBatches &&
+                                  item.instituteBatches[0]) ||
+                                (props.batches && props.batches[0]?._id) ||
+                                "";
+                              setEditTeacherId({
+                                ...item,
+                                email: item.email || "",
+                              });
+                              setNewPassword("");
+                              setConfirmPassword("");
+                              setFormErrors({});
+                              setSelectedModalBatchId(defaultBatch);
+                              setEditTeacher(true);
+                            }}
+                          >
+                            Edit Teacher
+                          </Menu.Item>
+                        </Menu.Dropdown>
+                      </Menu>
+                    </Table.Td>
+                  )}
+                </Table.Tr>
+              );
+            })}
+          </tbody>
+        </Table>
       </Box>
       {teachers.length > ROWS_PER_PAGE && (
         <Flex justify="flex-end" mt={14}>
@@ -761,16 +901,24 @@ const TeachersSection = (props: {
         title="Edit Teacher"
         style={{ fontFamily: "sans-serif" }}
         opened={editTeacher}
-        onClose={() => setEditTeacher(false)}
+        onClose={closeEditModal}
       >
         <TextInput
           placeholder="Name"
           title="Name"
           label="Name"
           value={editTeacherId.name}
-          onChange={(e) =>
-            setEditTeacherId({ ...editTeacherId, name: e.target.value })
-          }
+          onChange={(e) => {
+            setEditTeacherId({ ...editTeacherId, name: e.target.value });
+            if (formErrors.name || formErrors.apiError) {
+              setFormErrors((prev) => ({
+                ...prev,
+                name: undefined,
+                apiError: undefined,
+              }));
+            }
+          }}
+          error={formErrors.name}
           required
           mt={10}
         />
@@ -791,9 +939,85 @@ const TeachersSection = (props: {
                 ...editTeacherId,
                 phoneNumber: e.target.value,
               });
+              if (formErrors.phone || formErrors.apiError) {
+                setFormErrors((prev) => ({
+                  ...prev,
+                  phone: undefined,
+                  apiError: undefined,
+                }));
+              }
             }
           }}
+          error={formErrors.phone}
           required
+        />
+        <TextInput
+          type="email"
+          title="Email Address"
+          label="Email Address"
+          placeholder="Enter email address"
+          autoComplete="off"
+          mt={10}
+          value={editTeacherId.email || ""}
+          onChange={(e) => {
+            setEditTeacherId({
+              ...editTeacherId,
+              email: e.target.value,
+            });
+            if (formErrors.email || formErrors.apiError) {
+              setFormErrors((prev) => ({
+                ...prev,
+                email: undefined,
+                apiError: undefined,
+              }));
+            }
+          }}
+          error={formErrors.email}
+          required
+        />
+        <PasswordInput
+          title="New Password"
+          label="New Password (Optional)"
+          placeholder="Leave blank to keep current password"
+          autoComplete="new-password"
+          mt={10}
+          value={newPassword}
+          onChange={(e) => {
+            setNewPassword(e.currentTarget.value);
+            if (
+              formErrors.newPassword ||
+              formErrors.confirmPassword ||
+              formErrors.apiError
+            ) {
+              setFormErrors((prev) => ({
+                ...prev,
+                newPassword: undefined,
+                confirmPassword: undefined,
+                apiError: undefined,
+              }));
+            }
+          }}
+          error={formErrors.newPassword}
+        />
+        <PasswordInput
+          title="Confirm New Password"
+          label="Confirm New Password"
+          placeholder="Re-enter new password"
+          autoComplete="new-password"
+          mt={10}
+          value={confirmPassword}
+          onChange={(e) => {
+            setConfirmPassword(e.currentTarget.value);
+            if (formErrors.confirmPassword || formErrors.apiError) {
+              setFormErrors((prev) => ({
+                ...prev,
+                confirmPassword: undefined,
+                apiError: undefined,
+              }));
+            }
+          }}
+          error={formErrors.confirmPassword}
+          required={newPassword.length > 0}
         />
         <Select
           label="Select Class / Batch"
@@ -802,13 +1026,13 @@ const TeachersSection = (props: {
             props.batches && props.batches.length > 0
               ? props.batches.map((b) => ({ value: b._id, label: b.name }))
               : props.batchId
-              ? [
-                  {
-                    value: props.batchId,
-                    label: props.batchName || "Current Batch",
-                  },
-                ]
-              : []
+                ? [
+                    {
+                      value: props.batchId,
+                      label: props.batchName || "Current Batch",
+                    },
+                  ]
+                : []
           }
           value={selectedModalBatchId}
           onChange={(val) => setSelectedModalBatchId(val || "")}
@@ -828,22 +1052,28 @@ const TeachersSection = (props: {
             !selectedModalBatchId
               ? "Select class first"
               : isLoadingModalSubjects
-              ? "Loading subjects..."
-              : modalBatchSubjects.length === 0
-              ? "No subjects in this batch"
-              : "Select Subjects"
+                ? "Loading subjects..."
+                : modalBatchSubjects.length === 0
+                  ? "No subjects in this batch"
+                  : "Select Subjects"
           }
           label="Select Subjects"
           disabled={!selectedModalBatchId || isLoadingModalSubjects}
           searchable
           clearable
         />
+        {formErrors.apiError && (
+          <Text c="red" fz="xs" mt={10}>
+            {formErrors.apiError}
+          </Text>
+        )}
         <Button
           mt={16}
           fullWidth
           variant="outline"
           onClick={editTeacherData}
           loading={isLoading}
+          disabled={isLoading}
         >
           Submit
         </Button>

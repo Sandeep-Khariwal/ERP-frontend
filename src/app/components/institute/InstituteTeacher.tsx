@@ -35,6 +35,7 @@ export const InstituteTeachers = (props: { userType: UserType }) => {
     {
       _id: string;
       name: string;
+      email?: string;
       phoneNumber: string;
       instituteBatches: string[];
       subjects: { _id: string; name: string; batchId: string }[];
@@ -44,6 +45,7 @@ export const InstituteTeachers = (props: { userType: UserType }) => {
     {
       _id: string;
       name: string;
+      email?: string;
       phoneNumber: string;
       instituteBatches: string[];
       subjects: { _id: string; name: string; batchId: string }[];
@@ -96,10 +98,11 @@ const filteredTeachers = useMemo(() => {
       ? teacher.phoneNumber.join(" ")
       : String(teacher.phoneNumber ?? "");
 
-    // 4. Search by name, phone, or subject
+    // 4. Search by name, email, phone, or subject
     const matchesSearch =
       !term ||
       String(teacher.name ?? "").toLowerCase().includes(term) ||
+      String(teacher.email ?? "").toLowerCase().includes(term) ||
       phoneValue.toLowerCase().includes(term) ||
       teacherSubjects.some((subject: any) => {
         const subName = typeof subject === "object" ? subject?.name : "";
@@ -219,6 +222,7 @@ const getAllTeachers = () => {
       ).map((s: any) => ({
         _id: s._id,
         name: String(s.name ?? ""),
+        email: String(s.email ?? ""),
         phoneNumber: s.phoneNumber ?? [],
         instituteBatches: Array.isArray(s.instituteBatches)
           ? s.instituteBatches
