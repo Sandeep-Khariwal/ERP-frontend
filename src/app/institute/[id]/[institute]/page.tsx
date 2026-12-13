@@ -47,6 +47,8 @@ const TransportPage = dynamic(() => import("@/app/components/institute/transport
 const IntegrationsPage = dynamic(() => import("@/app/components/marketing/meta/IntegrationPage"), { loading: tabLoading });
 const LeadsPage = dynamic(() => import("@/app/components/marketing/meta/LeadsDashboard"), { loading: tabLoading });
 const WhatsAppPage = dynamic(() => import("@/app/components/marketing/whatsapp/WhatsappLeads"), { loading: tabLoading });
+const AdminManagementPage = dynamic(() => import("@/app/components/institute/AdminManagementPage"), { loading: tabLoading });
+const FranchiseManagementPage = dynamic(() => import("@/app/components/institute/FranchiseManagementPage"), { loading: tabLoading });
 const SelectMarksheet = dynamic(
   () =>
     import("@/app/components/institute/insideBatch/SelectMarksheet").then(
@@ -72,9 +74,15 @@ const dashboard = () => {
   const tabQuery = searchParams?.get("tab") as Tabs | null;
   const selectedTab = tabQuery && Object.values(Tabs).includes(tabQuery) ? tabQuery : Tabs.DASHBOARD;
 
-  const handleSelectTab = (val: Tabs) => {
+  const handleSelectTab = (val: Tabs, extraParams?: Record<string, string>) => {
     const newParams = new URLSearchParams(searchParams?.toString());
     newParams.set("tab", val);
+    if (val !== Tabs.FRANCHISE) {
+      newParams.delete("createFranchise");
+    }
+    if (extraParams) {
+      Object.entries(extraParams).forEach(([k, v]) => newParams.set(k, v));
+    }
     navigation.push(`${pathname}?${newParams.toString()}`);
   };
 
@@ -85,12 +93,20 @@ const dashboard = () => {
         const { data } = x;
         setIsLoading(false);
 
+        if (data?.role === "PRINCIPAL") {
+          navigation.replace("/principal-dashboard");
+          return;
+        }
+
         dispatch(
           setAdminDetails({
             name: data.name,
             _id: data._id,
             phone: data.institute.institutePhoneNumber,
             institute: data.institute._id,
+            email: data.email,
+            role: data.role || "ADMIN",
+            permissions: data.permissions || [],
           }),
         );
 
@@ -103,6 +119,11 @@ const dashboard = () => {
           email: data.email,
           gst:data.institute.gst,
           isAcadmy:data.institute.isAcadmy,
+          instituteType: data.institute.instituteType,
+          parentInstituteId: data.institute.parentInstituteId,
+          branchCode: data.institute.branchCode,
+          approvalStatus: data.institute.approvalStatus,
+          franchiseSettings: data.institute.franchiseSettings,
         };
 
         dispatch(setDetails(instituteDetails));
@@ -198,7 +219,13 @@ const dashboard = () => {
             }}
             p="md"
           >
-            {Tabs.DASHBOARD === selectedTab && <InstituteDashboard />}
+            {Tabs.DASHBOARD === selectedTab && (
+              <InstituteDashboard
+                onOpenFranchise={() =>
+                  handleSelectTab(Tabs.FRANCHISE, { createFranchise: "1" })
+                }
+              />
+            )}
             {Tabs.STUDENT === selectedTab && <InstituteStudents />}
             {Tabs.EXPENSE === selectedTab && <InstituteExpanse />}
             {Tabs.EARNING === selectedTab && <InstituteEarnings />}
@@ -206,6 +233,8 @@ const dashboard = () => {
             {Tabs.WHATSAPPLEADS === selectedTab && <WhatsAppPage />}
             {Tabs.INTEGRATION === selectedTab && <IntegrationsPage />}
             {Tabs.MARKSHEET === selectedTab && <SelectMarksheet  instituteId={institute?._id || ""}/>}
+            {Tabs.ADMIN_MANAGEMENT === selectedTab && <AdminManagementPage />}
+            {Tabs.FRANCHISE === selectedTab && <FranchiseManagementPage />}
 
             {Tabs.TEACHER === selectedTab && (
               <InstituteTeachers userType={UserType.OTHERS} />

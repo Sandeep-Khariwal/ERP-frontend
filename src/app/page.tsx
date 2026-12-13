@@ -67,6 +67,11 @@ export default function Home() {
             featureAccess: data.institute.accessFeatures,
             gst: data.institute.gst,
             isAcadmy: data.institute.isAcadmy,
+            instituteType: data.institute.instituteType,
+            parentInstituteId: data.institute.parentInstituteId,
+            branchCode: data.institute.branchCode,
+            approvalStatus: data.institute.approvalStatus,
+            franchiseSettings: data.institute.franchiseSettings,
           };
 
           dispatch(setDetails(instituteDetails));

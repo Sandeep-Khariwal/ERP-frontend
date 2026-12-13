@@ -121,7 +121,7 @@ const [studentPasswordData, setStudentPasswordData] = useState({
   // LoginAdmin
   const  onClickLogin = () => {
     setIsLoading(true);
-    if (userType === UserTypes.ADMIN) {
+    if (userType === UserTypes.ADMIN || userType === UserTypes.PRINCIPAL) {
       
 
       LoginAdmin(loginData)
@@ -136,11 +136,17 @@ const [studentPasswordData, setStudentPasswordData] = useState({
               _id: admin._id,
               phone: admin.phone,
               institute: admin.institute?._id || "",
-              
+              email: admin.email,
+              role: admin.role || "ADMIN",
+              permissions: admin.permissions || [],
             })
           );
           dispatch(saveToken(token));
           localStorage.setItem(LocalStorageKey.Token, token);
+          localStorage.setItem(
+            "userType",
+            admin.role === "PRINCIPAL" ? "principal" : "admin",
+          );
     
           const instituteDetails = {
             name: admin.institute.name,
@@ -148,21 +154,31 @@ const [studentPasswordData, setStudentPasswordData] = useState({
             phoneNumber: admin.institute?.institutePhoneNumber,
             address: admin.institute.address,
             featureAccess:admin.institute.accessFeatures,
-             email: admin.institute.email
+             email: admin.institute.email,
+             instituteType: admin.institute?.instituteType,
+             parentInstituteId: admin.institute?.parentInstituteId,
+             branchCode: admin.institute?.branchCode,
+             approvalStatus: admin.institute?.approvalStatus,
+             franchiseSettings: admin.institute?.franchiseSettings,
           };
           dispatch(setDetails(instituteDetails));
-          // window.location.reload();
-          navigation.push(
-            `/institute/${instituteDetails._id}/${instituteDetails.name}`
-          );
+          if (admin.role === "PRINCIPAL") {
+            navigation.push("/principal-dashboard");
+          } else {
+            navigation.push(
+              `/institute/${instituteDetails._id}/${instituteDetails.name}`
+            );
+          }
         })
         .catch((e) => {
            setIsLoading(false);
           console.log("e: ", e);
-          const { message } = e?.response?.data;
+          const message = e?.response?.data?.message || "Login failed";
           ErrorNotification(message);
-          if (e.status === 403) {
-            navigation.push("/pricing");
+          if (e.status === 403 || e?.response?.status === 403) {
+            if (message.toLowerCase().includes("plan")) {
+              navigation.push("/pricing");
+            }
           }
 
         });
@@ -476,6 +492,12 @@ localStorage.setItem("userType", "student");
                       Admin
                     </Tabs.Tab>
                     <Tabs.Tab
+                      value="principal"
+                      onClick={() => setUserType(UserTypes.PRINCIPAL)}
+                    >
+                      Principal
+                    </Tabs.Tab>
+                    <Tabs.Tab
                       value="user"
                       onClick={() => setUserType(UserTypes.USER)}
                     >
@@ -500,6 +522,25 @@ localStorage.setItem("userType", "student");
                     <TextInput
                       label="Email"
                       placeholder="Enter your email"
+                      required
+                      name="email"
+                      value={loginData?.email}
+                      onChange={handleChange}
+                    />
+                    <PasswordInput
+                      label="Password"
+                      placeholder="Enter your password"
+                      required
+                      name="password"
+                      value={loginData?.password}
+                      onChange={handleChange}
+                    />
+                  </Tabs.Panel>
+
+                  <Tabs.Panel value={UserTypes.PRINCIPAL} py={20}>
+                    <TextInput
+                      label="Principal Email"
+                      placeholder="Enter your principal email"
                       required
                       name="email"
                       value={loginData?.email}

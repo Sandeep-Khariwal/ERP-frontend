@@ -122,6 +122,8 @@ totalDays?: number;
       percentage: number;
       overallGrade: string;
       status: string;
+      verificationId?: string;
+      verificationStatus?: string;
     }[]
   >([]);
 
@@ -1155,8 +1157,10 @@ const calculateOverall = (marksArray: any[]) => {
 
     onClick={async () => {
     try {
-      // 1. QR Code URL
-       const url = `https://shikshapay.cloud/marksheet/${item._id}`;
+      // 1. Central QR Code URL (uses unpredictable central verificationId when registered)
+       const url = item.verificationId
+         ? `https://shikshapay.cloud/verify/${item.verificationId}`
+         : `https://shikshapay.cloud/marksheet/${item._id}`;
       const qr = await QRCode.toDataURL(url);
 
 

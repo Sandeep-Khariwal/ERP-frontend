@@ -7,6 +7,7 @@ import { InstituteStudents } from "@/app/components/institute/InstituteStudents"
 import { InstituteTeachers } from "@/app/components/institute/InstituteTeacher";
 import MobileNavbar from "@/app/components/institute/MobileNavbar";
 import TransportPage from "@/app/components/institute/transport/TransportPage";
+import AdminManagementPage from "@/app/components/institute/AdminManagementPage";
 import { useAppDispatch, useAppSelector } from "@/app/redux/redux.hooks";
 import { setDetails } from "@/app/redux/slices/instituteSlice";
 import { setUserDetails } from "@/app/redux/slices/userSlice";
@@ -133,6 +134,7 @@ function page() {
             {Tabs.TEACHER === selectedTab && (
               <InstituteTeachers userType={UserType.OTHERS} />
             )}
+            {Tabs.ADMIN_MANAGEMENT === selectedTab && <AdminManagementPage />}
             {institute?.featureAccess?.transportManagement &&
               Tabs.TRANSPORT === selectedTab && <TransportPage />}
           </Box>

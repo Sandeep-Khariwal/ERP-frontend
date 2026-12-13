@@ -39,12 +39,14 @@ import { Notifications } from "@mantine/notifications";
 import { IconCaretDownFilled } from "@tabler/icons-react";
 import { DeleteTheBatch, EditTheBatchName } from "@/axios/batch/BatchPutApi";
 import { setAdminDetails } from "@/app/redux/slices/adminSlice";
+import { setDetails } from "@/app/redux/slices/instituteSlice";
 import { UserTypes } from "@/enums";
 import { usePathname, useRouter } from "next/navigation";
 import NoticeBoard from "./notice/NoticeBoard";
 import { GetInstituteSubjects } from "@/axios/institute/InstituteGetApi";
 import { EditBatchSubjectsModal } from "../dashboard/EditBatchSubjectsModal";
 import { InstituteStudentsPage } from "../institute/student/InstituteStudentsPage";
+import { GetFranchiseOverview } from "@/axios/franchise/franchiseApi";
 import { Bell, Search } from "lucide-react";
 
 export interface Batch {
@@ -58,7 +60,10 @@ export interface Batch {
   studentInitials: string[];
 }
 
-export const InstituteDashboard = (props: { isShowTopCard?: boolean }) => {
+export const InstituteDashboard = (props: {
+  isShowTopCard?: boolean;
+  onOpenFranchise?: () => void;
+}) => {
   const isMd = useMediaQuery(`(max-width: 968px)`);
   const isLg = useMediaQuery(`(max-width: 1024px)`);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -86,6 +91,9 @@ export const InstituteDashboard = (props: { isShowTopCard?: boolean }) => {
   const [openStudentsPage, setOpenStudentsPage] = useState<boolean>(false);
   const [batchSearch, setBatchSearch] = useState<string>("");
   const [noticeCount, setNoticeCount] = useState<number>(0);
+  const [canCreateFranchiseLive, setCanCreateFranchiseLive] = useState<
+    boolean | null
+  >(null);
   const navigation = useRouter();
 
   const pathname = usePathname();
@@ -108,14 +116,54 @@ export const InstituteDashboard = (props: { isShowTopCard?: boolean }) => {
         const { data } = x;
 
         setIsLoading(false);
+        const instObj =
+          data?.institute && typeof data.institute === "object"
+            ? data.institute
+            : null;
         dispatch(
           setAdminDetails({
             name: data.name,
             _id: data._id,
-            phone: data.phone,
-            institute: data.institute,
+            phone:
+              data.phone ||
+              instObj?.institutePhoneNumber ||
+              adminDetails?.phone ||
+              "",
+            institute: instObj?._id || data.institute,
+            email: data.email ?? adminDetails?.email,
+            role: data.role || adminDetails?.role || "ADMIN",
+            permissions: data.permissions || adminDetails?.permissions || [],
           }),
         );
+        if (instObj) {
+          dispatch(
+            setDetails({
+              name: instObj.name,
+              _id: instObj._id,
+              phoneNumber: instObj.institutePhoneNumber,
+              address: instObj.address,
+              logo: instObj.logo,
+              featureAccess: instObj.accessFeatures,
+              email: data.email ?? instObj.email,
+              gst: instObj.gst,
+              isAcadmy: instObj.isAcadmy,
+              instituteType: instObj.instituteType,
+              parentInstituteId: instObj.parentInstituteId,
+              branchCode: instObj.branchCode,
+              approvalStatus: instObj.approvalStatus,
+              franchiseSettings: instObj.franchiseSettings,
+            }),
+          );
+        }
+        if ((data?.role || adminDetails?.role || "").toLowerCase() !== "user") {
+          GetFranchiseOverview()
+            .then((res: any) => {
+              setCanCreateFranchiseLive(Boolean(res?.canCreateFranchise));
+            })
+            .catch(() => {
+              setCanCreateFranchiseLive(null);
+            });
+        }
       })
       .catch((e) => {
         setIsLoading(false);
@@ -128,6 +176,44 @@ export const InstituteDashboard = (props: { isShowTopCard?: boolean }) => {
       getAllInstituteBatches();
     }
   }, [institute?._id]);
+
+  useEffect(() => {
+    let active = true;
+    if (!institute?._id || userType !== UserTypes.ADMIN) {
+      setCanCreateFranchiseLive(false);
+      return;
+    }
+    GetFranchiseOverview()
+      .then((res: any) => {
+        if (active) {
+          setCanCreateFranchiseLive(Boolean(res?.canCreateFranchise));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setCanCreateFranchiseLive(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [institute?._id, userType]);
+
+  const fallbackCanCreateFranchise =
+    userType === UserTypes.ADMIN &&
+    !institute?.parentInstituteId &&
+    !["BRANCH", "FRANCHISE"].includes(institute?.instituteType || "") &&
+    institute?.franchiseSettings?.allowBranchCreation !== false &&
+    (institute?.franchiseSettings?.allowBranchCreation === true ||
+      institute?.instituteType === "PARENT_ACADEMY" ||
+      institute?.instituteType === "MAIN");
+
+  const showCreateFranchiseButton = Boolean(
+    props.onOpenFranchise &&
+      (canCreateFranchiseLive !== null
+        ? canCreateFranchiseLive
+        : fallbackCanCreateFranchise),
+  );
 
   useEffect(() => {
     if (openAddBatchModal) {
@@ -375,6 +461,17 @@ export const InstituteDashboard = (props: { isShowTopCard?: boolean }) => {
             </Stack>
 
             <Flex align="center" gap={14} wrap="wrap">
+              {showCreateFranchiseButton && (
+                <Button
+                  size="sm"
+                  radius="md"
+                  variant="filled"
+                  color="indigo"
+                  onClick={props.onOpenFranchise}
+                >
+                  + Create Franchise Institute
+                </Button>
+              )}
               <Box style={{ position: "relative", cursor: "pointer" }}>
                 <Flex
                   align="center"
@@ -464,6 +561,8 @@ export const InstituteDashboard = (props: { isShowTopCard?: boolean }) => {
               role: user?.role || "",
             }))}
             userType={userType}
+            canCreateFranchise={showCreateFranchiseButton}
+            onCreateFranchise={props.onOpenFranchise}
             onreloadData={() => {
               getAccountByToken();
             }}

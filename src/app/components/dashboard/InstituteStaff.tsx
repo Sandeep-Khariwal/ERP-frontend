@@ -22,7 +22,7 @@ import { AddInstituteSubjects } from "./AddInstituteSubjects";
 import ReferCodeModal from "./ReferCodeModal";
 import axios from "axios";
 import { GetReferalCode } from "@/axios/institute/InstituteGetApi";
-import { BookOpen, UserPlus, Gift } from "lucide-react";
+import { BookOpen, Building2, Gift, UserPlus } from "lucide-react";
 
 interface InstituteProfileProps {
   users: {
@@ -33,6 +33,8 @@ interface InstituteProfileProps {
   userType: UserTypes;
   instituteId: string;
   onreloadData: () => void;
+  canCreateFranchise?: boolean;
+  onCreateFranchise?: () => void;
 }
 
 export function InstituteProfile(props: InstituteProfileProps) {
@@ -280,6 +282,29 @@ export function InstituteProfile(props: InstituteProfileProps) {
             >
               Refer & Earn
             </Button>
+            {props.canCreateFranchise && props.onCreateFranchise && (
+              <Button
+                onClick={props.onCreateFranchise}
+                size="md"
+                variant="filled"
+                color="indigo"
+                fw={600}
+                px={18}
+                py={10}
+                leftSection={<Building2 size={16} />}
+                styles={{
+                  root: {
+                    fontSize: "15px",
+                    borderRadius: "12px",
+                    whiteSpace: "nowrap",
+                    boxShadow: "0px 4px 12px rgba(79,70,229,0.22)",
+                  },
+                }}
+                w={isMd ? "100%" : "auto"}
+              >
+                + Create Franchise Institute
+              </Button>
+            )}
           </Flex>
           <ReferCodeModal
             isOpen={openRefer}

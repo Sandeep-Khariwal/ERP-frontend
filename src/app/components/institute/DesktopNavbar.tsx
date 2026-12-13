@@ -69,7 +69,7 @@ import { AddEmailModal } from "./transport/AddEmail";
 import { AddPaymentKeysModal } from "./AddPaymentKeys";
 import { Switch } from "@mantine/core";
 import { FaMoon } from "react-icons/fa6";
-import { Receipt, Wallet } from "lucide-react";
+import { Receipt, Wallet, ShieldCheck, Building2 } from "lucide-react";
 import { StampModal } from "./StampModal";
 
 export const DesktopNavbar = (props: {
@@ -631,7 +631,8 @@ export const DesktopNavbar = (props: {
       
     <Stack
   w={props.isCollapsed ? "80px" : "260px"}
-  h="100vh"
+  h="100%"
+  gap={0}
   style={{
     flexShrink: 0,
     overflow: "hidden",
@@ -642,8 +643,12 @@ export const DesktopNavbar = (props: {
         <Stack
           w={"100%"}
           c={"#1B2559"}
-          h={"100vh"}
+          h={"100%"}
+          gap={0}
           style={{
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
             borderRadius: "0px",
             borderRight: "none",
             boxShadow: "1px 0 0 0 #F1F4F9",
@@ -656,10 +661,11 @@ export const DesktopNavbar = (props: {
             direction="row"
             gap={10}
             pl={hovered ? 18 : 0}
-            pt={18}
+            pt={14}
             pb={10}
             style={{
-              minHeight: "88px",
+              minHeight: "72px",
+              flexShrink: 0,
               transition: "all 0.3s ease",
             }}
           >
@@ -696,9 +702,29 @@ export const DesktopNavbar = (props: {
             </Flex>
           </Flex>
 
-          <Divider size={1} color="#EDF1F7" />
-          <Stack h={"90%"} align="center" justify="space-between">
-            <Box w={"90%"}>
+          <Divider size={1} color="#EDF1F7" style={{ flexShrink: 0 }} />
+          <Stack
+            gap={0}
+            style={{
+              flex: 1,
+              minHeight: 0,
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              overflow: "hidden",
+            }}
+            align="center"
+          >
+            <Box
+              w={"100%"}
+              px={hovered ? 12 : 8}
+              style={{
+                flex: 1,
+                minHeight: 0,
+                overflowY: "auto",
+                overflowX: "hidden",
+              }}
+            >
           
 
 <Flex
@@ -1332,15 +1358,154 @@ export const DesktopNavbar = (props: {
                   </Box>
                 </Flex>
               )}
+
+              {/* ADMIN MANAGEMENT */}
+              <Flex
+                style={{
+                  cursor: "pointer",
+                  background:
+                    props.activeTab === Tabs.ADMIN_MANAGEMENT
+                      ? "#EEF3FF"
+                      : "transparent",
+                  border:
+                    props.activeTab === Tabs.ADMIN_MANAGEMENT
+                      ? "1px solid #DCE7FF"
+                      : "1px solid transparent",
+                  boxShadow:
+                    props.activeTab === Tabs.ADMIN_MANAGEMENT
+                      ? "0 0 0 1px #DCE7FF"
+                      : "none",
+                  color: "#33415C",
+                  borderRadius: "12px",
+                  padding: "8px",
+                  transition: "all 0.3s ease",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = "#EEF3FF";
+                  e.currentTarget.style.boxShadow =
+                    "0 0 8px rgba(47,111,237,0.18)";
+                }}
+                onMouseLeave={(e) => {
+                  if (props.activeTab !== Tabs.ADMIN_MANAGEMENT) {
+                    e.currentTarget.style.background = "transparent";
+                    e.currentTarget.style.boxShadow = "none";
+                  }
+                }}
+                my={10}
+                align={"center"}
+                justify={!hovered ? "center" : "start"}
+                gap={hovered ? 12 : 0}
+                onClick={() => props.onSelectTab(Tabs.ADMIN_MANAGEMENT)}
+              >
+                <Box
+                  style={{
+                    minWidth: "40px",
+                    display: "flex",
+                    justifyContent: "center",
+                    alignItems: "center",
+                  }}
+                >
+                  <ShieldCheck size={24} />
+                </Box>
+                <Box
+                  style={{
+                    overflow: "hidden",
+                    width: hovered ? "auto" : "0px",
+                    transform: hovered ? "translateX(0px)" : "translateX(-10px)",
+                    opacity: hovered ? 1 : 0,
+                    marginLeft: hovered ? 6 : 0,
+                    transition: "all 0.3s ease",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  <Text fw={600} fz={17}>
+                    Admin Management
+                  </Text>
+                </Box>
+              </Flex>
+
+              {/* FRANCHISE / BRANCHES & VERIFICATION */}
+              <Flex
+                  style={{
+                    cursor: "pointer",
+                    background:
+                      props.activeTab === Tabs.FRANCHISE
+                        ? "#EEF3FF"
+                        : "transparent",
+                    border:
+                      props.activeTab === Tabs.FRANCHISE
+                        ? "1px solid #DCE7FF"
+                        : "1px solid transparent",
+                    boxShadow:
+                      props.activeTab === Tabs.FRANCHISE
+                        ? "0 0 0 1px #DCE7FF"
+                        : "none",
+                    color: "#33415C",
+                    borderRadius: "12px",
+                    padding: "8px",
+                    transition: "all 0.3s ease",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = "#EEF3FF";
+                    e.currentTarget.style.boxShadow =
+                      "0 0 8px rgba(47,111,237,0.18)";
+                  }}
+                  onMouseLeave={(e) => {
+                    if (props.activeTab !== Tabs.FRANCHISE) {
+                      e.currentTarget.style.background = "transparent";
+                      e.currentTarget.style.boxShadow = "none";
+                    }
+                  }}
+                  my={10}
+                  align={"center"}
+                  justify={!hovered ? "center" : "start"}
+                  gap={hovered ? 12 : 0}
+                  onClick={() => props.onSelectTab(Tabs.FRANCHISE)}
+                >
+                  <Box
+                    style={{
+                      minWidth: "40px",
+                      display: "flex",
+                      justifyContent: "center",
+                      alignItems: "center",
+                    }}
+                  >
+                    <Building2 size={24} />
+                  </Box>
+                  <Box
+                    style={{
+                      overflow: "hidden",
+                      width: hovered ? "auto" : "0px",
+                      transform: hovered ? "translateX(0px)" : "translateX(-10px)",
+                      opacity: hovered ? 1 : 0,
+                      marginLeft: hovered ? 6 : 0,
+                      transition: "all 0.3s ease",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    <Text fw={600} fz={16}>
+                      Franchise & Verify
+                    </Text>
+                  </Box>
+                </Flex>
             </Box>
 
-            <Box w={"100%"} px={10} pb={15}>
+            <Box
+              w={"100%"}
+              px={hovered ? 12 : 8}
+              py={10}
+              style={{
+                flexShrink: 0,
+                borderTop: "1px solid #EDF1F7",
+                background: "#FFFFFF",
+              }}
+            >
               <Flex
                 align="center"
                 justify={hovered ? "space-between" : "center"}
                 px={hovered ? 6 : 0}
-                mb={16}
-                mt={hovered ? 6 : 6}
+                mb={10}
+                mt={4}
               >
                 <Flex align="center" gap={10}>
                   <FaMoon size={16} color="#7C8DB5" />
@@ -1360,14 +1525,15 @@ export const DesktopNavbar = (props: {
                 )}
               </Flex>
 
-              <Divider size={1} color="#EDF1F7" mb={10} />
+              <Divider size={1} color="#EDF1F7" mb={8} />
 
-           
               <Flex
                 style={{
                   cursor: "pointer",
+                  borderRadius: "10px",
+                  padding: "6px",
                 }}
-                my={10}
+                my={4}
                 align={"center"}
                 gap={hovered ? 12 : 0}
                 justify={!hovered ? "center" : "start"}
@@ -1381,7 +1547,7 @@ export const DesktopNavbar = (props: {
                     alignItems: "center",
                   }}
                 >
-                  <IoSettingsOutline size={28} />
+                  <IoSettingsOutline size={24} />
                 </Box>
 
                 <Box
@@ -1394,18 +1560,38 @@ export const DesktopNavbar = (props: {
                     marginLeft: hovered ? 6 : 0,
                   }}
                 >
-                  <Text fw={600} fz={16}>
+                  <Text fw={600} fz={15}>
                     Settings
                   </Text>
                 </Box>
               </Flex>
 
               <Flex
-                style={{ cursor: "pointer" }}
-                my={10}
+                style={{
+                  cursor: "pointer",
+                  borderRadius: "10px",
+                  padding: "6px",
+                  color: "#E11D48",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = "#FFF1F2";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = "transparent";
+                }}
+                my={4}
                 align={"center"}
                 gap={hovered ? 12 : 0}
                 justify={!hovered ? "center" : "start"}
+                title="Logout"
+                onClick={() => {
+                  SuccessNotification("Log out!!");
+                  LogOut();
+                  dispatch(saveToken(""));
+                  setTimeout(() => {
+                    navigation.push("/");
+                  }, 800);
+                }}
               >
                 <Box
                   style={{
@@ -1415,48 +1601,35 @@ export const DesktopNavbar = (props: {
                     alignItems: "center",
                   }}
                 >
-                  <AiOutlineLogout
-                    size={28}
-                    onClick={() => {
-                      SuccessNotification("Log out!!");
-                      LogOut();
-                      // dispatch(
-                      //   setDetails({
-                      //     name: "",
-                      //     _id: "",
-                      //     phoneNumber: "",
-                      //     address: "",
-                      //   })
-                      // );
-                      dispatch(saveToken(""));
-                      setTimeout(() => {
-                        navigation.push("/");
-                      }, 2000);
-                    }}
-                  />
+                  <AiOutlineLogout size={24} />
                 </Box>
                 <Box
                   style={{
                     overflow: "hidden",
                     whiteSpace: "nowrap",
                     transition: "all 0.3s ease",
-                    width: hovered ? "auto" : "0px", // 🔥 FIX
+                    width: hovered ? "auto" : "0px",
                     opacity: hovered ? 1 : 0,
                     marginLeft: hovered ? 6 : 0,
                   }}
                 >
-                  <Text
-                    fw={600}
-                    fz={16}
-                    style={{
-                      maxWidth: "160px",
-                      whiteSpace: "nowrap",
-                      textOverflow: "ellipsis",
-                      overflow: "hidden",
-                    }}
-                  >
-                    {institute?.name}
+                  <Text fw={600} fz={15} c="#E11D48">
+                    Logout
                   </Text>
+                  {institute?.name ? (
+                    <Text
+                      fz={11}
+                      c="#64748B"
+                      style={{
+                        maxWidth: "155px",
+                        whiteSpace: "nowrap",
+                        textOverflow: "ellipsis",
+                        overflow: "hidden",
+                      }}
+                    >
+                      {institute.name}
+                    </Text>
+                  ) : null}
                 </Box>
               </Flex>
             </Box>

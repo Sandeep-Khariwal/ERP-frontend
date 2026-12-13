@@ -6,6 +6,9 @@ interface Admin {
   _id: string;
   phone: string;
   institute: string;
+  email?: string;
+  role?: string;
+  permissions?: string[];
 }
 
 interface AdminIntialState {
@@ -26,7 +29,9 @@ export const adminDetails = createSlice({
           _id: string;
           phone: string;
           institute: string;
-
+          email?: string;
+          role?: string;
+          permissions?: string[];
         };
       }
     ) {

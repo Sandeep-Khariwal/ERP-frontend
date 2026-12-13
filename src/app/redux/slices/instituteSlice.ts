@@ -102,6 +102,15 @@ export interface InstituteDetails {
   };
 
   isAcadmy?: boolean;
+  instituteType?: string;
+  parentInstituteId?: string;
+  branchCode?: string;
+  approvalStatus?: string;
+  franchiseSettings?: {
+    allowBranchCreation?: boolean;
+    allowParentAcademicReports?: boolean;
+    billingMode?: string;
+  };
 }
 
 export interface InstituteDetailsInitialState {

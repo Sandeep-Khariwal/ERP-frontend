@@ -2,6 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import {
+  Badge,
+  Box,
+  Checkbox,
   Modal,
   Text,
   Button,
@@ -12,11 +15,13 @@ import {
   TextInput,
   PasswordInput,
   LoadingOverlay,
+  Group,
 } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import Image from "next/image";
 import { GetInstituteBatches } from "@/axios/institute/instituteSlice";
 import { CreateAdmin } from "@/axios/admin/adminSlice";
+import { CreateInstituteAdminAccount } from "@/axios/admin/adminManagementApi";
 import { CreateTeacher } from "@/axios/teacher/TeacherPostApi";
 import {
   containsOnlyDigits,
@@ -28,6 +33,31 @@ import { UserTypes } from "@/enums";
 import { GetAllSubjectsFromBatch } from "@/axios/batch/BatchGetApi";
 import { Notifications } from "@mantine/notifications";
 
+const PRINCIPAL_PERMISSION_OPTIONS = [
+  { value: "VIEW_STUDENTS", label: "View Students" },
+  { value: "VIEW_TEACHERS", label: "View Teachers" },
+  { value: "VIEW_ATTENDANCE", label: "View Attendance" },
+  { value: "MANAGE_ATTENDANCE", label: "Manage Attendance" },
+  { value: "VIEW_EXAMS", label: "View Examinations" },
+  { value: "MANAGE_EXAMS", label: "Manage Examinations" },
+  { value: "VIEW_RESULTS", label: "View Results" },
+  { value: "APPROVE_RESULTS", label: "Approve Results" },
+  { value: "VIEW_DIARY", label: "View Daily Diary" },
+  { value: "VIEW_ACADEMIC_REPORTS", label: "View Academic Reports" },
+];
+
+const DEFAULT_PRINCIPAL_PERMISSIONS = [
+  "VIEW_STUDENTS",
+  "VIEW_TEACHERS",
+  "VIEW_ATTENDANCE",
+  "VIEW_EXAMS",
+  "VIEW_RESULTS",
+  "VIEW_DIARY",
+  "VIEW_ACADEMIC_REPORTS",
+];
+
+type StaffRoleOption = "ADMIN" | "PRINCIPAL" | "USER" | "TEACHER";
+
 const AddStaffModal = (props: {
   isOpen: boolean;
   onClose: () => void;
@@ -36,9 +66,19 @@ const AddStaffModal = (props: {
   onreloadData: () => void;
 }) => {
   const isMd = useMediaQuery(`(max-width: 968px)`);
+  const rolesToShow: StaffRoleOption[] =
+    props.userType === UserTypes.ADMIN
+      ? ["ADMIN", "PRINCIPAL", "USER", "TEACHER"]
+      : ["USER", "TEACHER"];
+
   const [currentStep, setCurrentStep] = useState(1);
-  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [selectedRole, setSelectedRole] = useState<StaffRoleOption>(
+    rolesToShow[0],
+  );
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [principalPermissions, setPrincipalPermissions] = useState<string[]>(
+    DEFAULT_PRINCIPAL_PERMISSIONS,
+  );
   const [formData, setFormData] = useState<{
     selectedImage: string | null;
     name: string;
@@ -46,7 +86,7 @@ const AddStaffModal = (props: {
     email: string;
     password: string;
   }>({
-    selectedImage: "",
+    selectedImage: rolesToShow[0],
     name: "",
     phoneNo: "",
     email: "",
@@ -86,80 +126,138 @@ const AddStaffModal = (props: {
   //   }
   // }, [initialFormData]);
 
+  const resetFormState = () => {
+    setCurrentStep(1);
+    setSelectedRole(rolesToShow[0]);
+    setPrincipalPermissions(DEFAULT_PRINCIPAL_PERMISSIONS);
+    setSelectedBatches([]);
+    setSelectedSubjects([]);
+    setFormData({
+      selectedImage: rolesToShow[0],
+      name: "",
+      phoneNo: "",
+      email: "",
+      password: "",
+    });
+  };
+
+  const handleCloseModal = () => {
+    resetFormState();
+    props.onClose();
+  };
+
   const handleNext = () => {
     if (currentStep < 2) {
       setCurrentStep((prev) => prev + 1);
-    } else {
-      setIsLoading(true);
-      if (selectedImageIndex === 0) {
-        // Add Admin
-        CreateAdmin({
-          name: formData.name,
-          phone: formData.phoneNo,
-          email: formData.email,
-          password: formData.password,
-          institute: props.instituteId,
-        })
-          .then((x: any) => {
-            setIsLoading(false);
-            props.onClose();
-            SuccessNotification("Admin Created Success!!");
-          })
-          .catch((e) => {
-            const { message } = e.response.data;
-            console.log(e);
-            ErrorNotification(message);
-            setIsLoading(false);
-          });
-      } else if (selectedImageIndex === 1) {
-        // Add User
-        CreateUser({
-          name: formData.name,
-          phone: formData.phoneNo,
-          email: formData.email,
-          password: formData.password,
-          institute: props.instituteId,
-        })
-          .then((x: any) => {
-            setIsLoading(false);
-            props.onClose();
-            SuccessNotification("User Created Success!!");
-          })
-          .catch((e) => {
-            console.log(e);
-            const { message } = e.response.data;
-            ErrorNotification(message);
-            setIsLoading(false);
-          });
-      } else {
-        if (!selectedBatches.length) {
-          ErrorNotification("Select Batches!!");
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!formData.name.trim() || !formData.phoneNo.trim() || !formData.email.trim()) {
+      ErrorNotification("Name, phone number, and email are required.");
+      return;
+    }
+    if (!emailRegex.test(formData.email.trim())) {
+      ErrorNotification("Please enter a valid email address.");
+      return;
+    }
+    if (!formData.password || formData.password.length < 6) {
+      ErrorNotification("Password must be at least 6 characters long.");
+      return;
+    }
+
+    setIsLoading(true);
+    if (selectedRole === "ADMIN") {
+      // Add Admin
+      CreateAdmin({
+        name: formData.name.trim(),
+        phone: formData.phoneNo.trim(),
+        email: formData.email.trim(),
+        password: formData.password,
+        institute: props.instituteId,
+      })
+        .then(() => {
           setIsLoading(false);
-          return;
-        }
-        // Add Teacher
-        CreateTeacher({
-          name: formData.name,
-          phone: formData.phoneNo,
-          email: formData.email,
-          password: formData.password,
-          institute: props.instituteId,
-          selectedBatches: selectedBatches,
-          subjects: selectedSujects,
+          props.onreloadData();
+          handleCloseModal();
+          SuccessNotification("Admin Created Successfully!!");
         })
-          .then((x: any) => {
-            setIsLoading(false);
-            props.onClose();
-            props.onreloadData();
-            SuccessNotification("Teacher Created Success!!");
-          })
-          .catch((e) => {
-            console.log(e);
-            setIsLoading(false);
-            const { message } = e.response.data;
-            ErrorNotification(message);
-          });
+        .catch((e) => {
+          const message = e?.response?.data?.message || "Failed to create admin.";
+          ErrorNotification(message);
+          setIsLoading(false);
+        });
+    } else if (selectedRole === "PRINCIPAL") {
+      // Create Principal via institute-scoped Admin Management API (sets role PRINCIPAL & default academic permissions)
+      CreateInstituteAdminAccount({
+        name: formData.name.trim(),
+        phone: formData.phoneNo.trim(),
+        email: formData.email.trim(),
+        password: formData.password,
+        role: "PRINCIPAL",
+        permissions: principalPermissions,
+      })
+        .then(() => {
+          setIsLoading(false);
+          props.onreloadData();
+          handleCloseModal();
+          SuccessNotification(
+            "Principal Account Created! They can now sign in via the Principal login tab.",
+          );
+        })
+        .catch((e) => {
+          const message =
+            e?.response?.data?.message || "Failed to create Principal account.";
+          ErrorNotification(message);
+          setIsLoading(false);
+        });
+    } else if (selectedRole === "USER") {
+      // Add User
+      CreateUser({
+        name: formData.name.trim(),
+        phone: formData.phoneNo.trim(),
+        email: formData.email.trim(),
+        password: formData.password,
+        institute: props.instituteId,
+      })
+        .then(() => {
+          setIsLoading(false);
+          props.onreloadData();
+          handleCloseModal();
+          SuccessNotification("User Created Successfully!!");
+        })
+        .catch((e) => {
+          const message = e?.response?.data?.message || "Failed to create user.";
+          ErrorNotification(message);
+          setIsLoading(false);
+        });
+    } else {
+      if (!selectedBatches.length) {
+        ErrorNotification("Select Batches!!");
+        setIsLoading(false);
+        return;
       }
+      // Add Teacher
+      CreateTeacher({
+        name: formData.name.trim(),
+        phone: formData.phoneNo.trim(),
+        email: formData.email.trim(),
+        password: formData.password,
+        institute: props.instituteId,
+        selectedBatches: selectedBatches,
+        subjects: selectedSujects,
+      })
+        .then(() => {
+          setIsLoading(false);
+          props.onreloadData();
+          handleCloseModal();
+          SuccessNotification("Teacher Created Successfully!!");
+        })
+        .catch((e) => {
+          setIsLoading(false);
+          const message = e?.response?.data?.message || "Failed to create teacher.";
+          ErrorNotification(message);
+        });
     }
   };
 
@@ -255,106 +353,124 @@ const AddStaffModal = (props: {
   //   }
   // }
 
-  const handleImageSelect = (selectedImage: any, index: number) => {
-    setFormData({ ...formData, selectedImage });
-    setSelectedImageIndex(index);
+  const handleRoleSelect = (role: StaffRoleOption) => {
+    setFormData({ ...formData, selectedImage: role });
+    setSelectedRole(role);
   };
 
   function isDisabledNextButton() {
-    if (currentStep === 1 && selectedImageIndex === -1) {
+    if (currentStep === 1 && !selectedRole) {
       return true;
     }
-    if (
-      currentStep === 2 &&
-      (formData.name === "" ||
-        formData.phoneNo === "" ||
-        formData.email === "") &&
-      selectedBatches.length === 0
-    ) {
-      return true;
+    if (currentStep === 2) {
+      if (
+        !formData.name.trim() ||
+        !formData.phoneNo.trim() ||
+        !formData.email.trim() ||
+        !formData.password
+      ) {
+        return true;
+      }
+      if (selectedRole === "TEACHER" && selectedBatches.length === 0) {
+        return true;
+      }
     }
-    if (currentStep === 3) {
+    if (currentStep === 3 || isLoading) {
       return true;
     }
     return false;
   }
 
-  function getRequiredImage(index: number) {
-    if (index === 0) {
+  function getRequiredImage(role: StaffRoleOption) {
+    if (role === "ADMIN" || role === "PRINCIPAL") {
       return `/admin.png`;
     }
-    if (index === 1) {
+    if (role === "USER") {
       return `/user.avif`;
     }
-    if (index === 2) {
-      return `/teacher.png`;
-    }
+    return `/teacher.png`;
   }
 
-  const rolesToShow =
-    props.userType === UserTypes.ADMIN
-      ? ["ADMIN", "USER", "TEACHER"]
-      : ["", "USER", "TEACHER"];
+  const togglePermission = (perm: string) => {
+    setPrincipalPermissions((prev) =>
+      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm],
+    );
+  };
 
   return (
-    <Modal title="Add staff" opened={props.isOpen} onClose={props.onClose}>
+    <Modal
+      title={currentStep === 1 ? "Add Staff Member" : `Create ${selectedRole}`}
+      opened={props.isOpen}
+      onClose={handleCloseModal}
+      size={selectedRole === "PRINCIPAL" && currentStep === 2 ? "lg" : "md"}
+      zIndex={1200}
+    >
       <Stack>
         <LoadingOverlay visible={isLoading} />
         <Notifications />
         {currentStep === 1 && (
           <SimpleGrid
-            cols={3}
-            style={{
-              gap: 5,
-            }}
+            cols={{ base: 2, sm: rolesToShow.length > 3 ? 4 : 2 }}
+            spacing="sm"
           >
-            {rolesToShow.map((role, index) => (
-              <>
-                {role && (
-                  <Stack
-                    key={index}
-                    style={{
-                      border:
-                        selectedImageIndex === index
-                          ? "1px solid blue"
-                          : "1px solid #808080",
-                      backgroundColor:
-                        selectedImageIndex === -1
-                          ? "transparent"
-                          : selectedImageIndex === index
-                            ? "#EFF1FE"
-                            : "transparent",
-                      cursor: "pointer",
-                      borderRadius: "10px",
-                    }}
-                    onClick={() => handleImageSelect(role, index)}
-                    align="center"
-                    justify="center"
-                    // mr={15}
-                    w={isMd ? "90px" : "100px"}
-                    h="130px"
-                  >
-                    <Image
-                      src={getRequiredImage(index)!!}
-                      alt="Not found"
-                      width={40}
-                      height={40}
-                    />
+            {rolesToShow.map((role) => (
+              <Stack
+                key={role}
+                style={{
+                  border:
+                    selectedRole === role
+                      ? "2px solid #4B65F6"
+                      : "1px solid #D1D5DB",
+                  backgroundColor:
+                    selectedRole === role ? "#EFF1FE" : "transparent",
+                  cursor: "pointer",
+                  borderRadius: "10px",
+                  padding: "12px 8px",
+                }}
+                onClick={() => handleRoleSelect(role)}
+                align="center"
+                justify="center"
+                h="130px"
+              >
+                <Image
+                  src={getRequiredImage(role)}
+                  alt={role}
+                  width={40}
+                  height={40}
+                />
 
-                    <Text>{role}</Text>
-                  </Stack>
+                <Text fw={600} fz="sm">
+                  {role}
+                </Text>
+                {role === "PRINCIPAL" && (
+                  <Badge size="xs" color="indigo" variant="light">
+                    Academic
+                  </Badge>
                 )}
-              </>
+              </Stack>
             ))}
           </SimpleGrid>
         )}
 
         {currentStep === 2 && (
           <>
+            <Group justify="space-between">
+              <Text fz="xs" c="dimmed">
+                Role Selected
+              </Text>
+              <Badge color={selectedRole === "PRINCIPAL" ? "indigo" : "blue"}>
+                {selectedRole}
+              </Badge>
+            </Group>
+
             <TextInput
-              placeholder="Name"
+              placeholder={
+                selectedRole === "PRINCIPAL"
+                  ? "Enter Principal's full name"
+                  : "Name"
+              }
               title="Name"
-              label="Name"
+              label="Full Name"
               value={formData.name}
               onChange={(e) =>
                 setFormData({ ...formData, name: e.target.value })
@@ -364,7 +480,7 @@ const AddStaffModal = (props: {
             <TextInput
               title="Phone Number"
               label="Phone Number"
-              placeholder="Enter Phone Number"
+              placeholder="Enter 10-digit Phone Number"
               maxLength={10}
               value={formData.phoneNo}
               onChange={(e) => {
@@ -377,8 +493,8 @@ const AddStaffModal = (props: {
             <TextInput
               type="email"
               title="Email"
-              label="Email"
-              placeholder="Enter Email id here"
+              label="Email Address"
+              placeholder="Enter Email ID here"
               value={formData.email}
               onChange={(e) =>
                 setFormData({ ...formData, email: e.target.value })
@@ -386,17 +502,46 @@ const AddStaffModal = (props: {
               required
             />
             <PasswordInput
-              type="password"
-              title="create password"
-              label="Create Account Password"
-              placeholder="create teacher password here"
+              title="Create Password"
+              label="Login Password"
+              placeholder="Minimum 6 characters"
               value={formData.password}
               onChange={(e) =>
                 setFormData({ ...formData, password: e.currentTarget.value })
               }
               required
             />
-            {selectedImageIndex === 2 && (
+
+            {selectedRole === "PRINCIPAL" && (
+              <Box
+                p="sm"
+                style={{
+                  border: "1px solid #E2E8F0",
+                  borderRadius: "10px",
+                  backgroundColor: "#F8FAFC",
+                }}
+              >
+                <Text fz="xs" fw={700} c="#1B2559" mb={4}>
+                  Principal Academic Permissions
+                </Text>
+                <Text fz={11} c="dimmed" mb="xs">
+                  Financial, fee billing, admin management, and platform controls remain restricted by default.
+                </Text>
+                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                  {PRINCIPAL_PERMISSION_OPTIONS.map((perm) => (
+                    <Checkbox
+                      key={perm.value}
+                      label={perm.label}
+                      size="xs"
+                      checked={principalPermissions.includes(perm.value)}
+                      onChange={() => togglePermission(perm.value)}
+                    />
+                  ))}
+                </SimpleGrid>
+              </Box>
+            )}
+
+            {selectedRole === "TEACHER" && (
               <MultiSelect
                 data={allBatches}
                 value={selectedBatches}
@@ -407,7 +552,7 @@ const AddStaffModal = (props: {
                 clearable
               />
             )}
-            {selectedImageIndex === 2 && (
+            {selectedRole === "TEACHER" && (
               <MultiSelect
                 data={allSubjects}
                 value={selectedSujects}
@@ -434,7 +579,7 @@ const AddStaffModal = (props: {
           id="cancel-btn"
           onClick={() => {
             if (currentStep === 1) {
-              props.onClose();
+              handleCloseModal();
             } else {
               setCurrentStep(currentStep - 1);
             }
@@ -463,14 +608,18 @@ const AddStaffModal = (props: {
               marginLeft: "8px",
               cursor: "pointer",
             }}
-            px={40}
+            px={32}
             bg="#4B65F6"
             size="md"
             variant={isDisabledNextButton() ? "outline" : "filled"}
             disabled={isDisabledNextButton()}
           >
             <Text fz={14} fw={700}>
-              Next
+              {currentStep === 1
+                ? "Next"
+                : selectedRole === "PRINCIPAL"
+                  ? "Create Principal"
+                  : `Create ${selectedRole}`}
             </Text>
           </Button>
         )}
