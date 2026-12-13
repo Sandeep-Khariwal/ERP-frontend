@@ -50,7 +50,7 @@ export function UpdateInstituteAdminAccount(
 }
 
 export function UpdateInstituteAdminStatus(targetId: string, active: boolean) {
-  return ApiHelper.patch<any>(
+  return ApiHelper.put<any>(
     `${process.env.URL}/api/v1/admin/management/accounts/${targetId}/status`,
     { active },
   );

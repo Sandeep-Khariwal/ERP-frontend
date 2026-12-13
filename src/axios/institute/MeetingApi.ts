@@ -76,7 +76,7 @@ export function CancelMeeting(id: string) {
 
 export function StartMeeting(id: string) {
   return new Promise((resolve, reject) => {
-    ApiHelper.patch(`${process.env.URL}/api/v1/meeting/${id}/start`)
+    ApiHelper.put(`${process.env.URL}/api/v1/meeting/${id}/start`)
       .then((response) => resolve(response))
       .catch((error: any) => reject(error));
   });
@@ -84,7 +84,7 @@ export function StartMeeting(id: string) {
 
 export function EndMeeting(id: string) {
   return new Promise((resolve, reject) => {
-    ApiHelper.patch(`${process.env.URL}/api/v1/meeting/${id}/end`)
+    ApiHelper.put(`${process.env.URL}/api/v1/meeting/${id}/end`)
       .then((response) => resolve(response))
       .catch((error: any) => reject(error));
   });

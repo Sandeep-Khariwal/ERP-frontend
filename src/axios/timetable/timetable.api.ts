@@ -75,7 +75,7 @@ export function GetBatchGrid(batchId: string) {
 //   data: Partial<CreateTimetablePayload>
 // ) {
 //   return new Promise((resolve, reject) => {
-//     ApiHelper.patch(
+//     ApiHelper.put(
 //       `${process.env.URL}/api/timetable/${id}`,
 //       data
 //     )
@@ -89,7 +89,7 @@ export function UpdateTimetable(
   data: Partial<CreateTimetablePayload>
 ) {
   return new Promise((resolve, reject) => {
-    ApiHelper.patch(
+    ApiHelper.put(
       `${process.env.URL}/api/v1/timetable/update/${id}`,  
       data
     )

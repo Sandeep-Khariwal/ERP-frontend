@@ -122,7 +122,7 @@ export function UpdateClassManagement(
 ) {
   return new Promise((resolve, reject) => {
     // change put to patch
-    ApiHelper.patch(
+    ApiHelper.put(
       `${process.env.URL}/api/v1/class-management/update/${id}`,
       data
     )
