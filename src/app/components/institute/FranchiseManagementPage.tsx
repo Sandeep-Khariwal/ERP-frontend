@@ -695,6 +695,7 @@ export default function FranchiseManagementPage() {
             label="Select Student"
             required
             searchable
+            comboboxProps={{ withinPortal: true, zIndex: 1300 }}
             value={certForm.studentId}
             onChange={(v) =>
               setCertForm((p) => ({ ...p, studentId: v || "" }))

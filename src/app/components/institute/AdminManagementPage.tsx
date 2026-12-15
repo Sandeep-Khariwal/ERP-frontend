@@ -32,10 +32,12 @@ import {
   IconPower,
   IconSearch,
   IconShieldCheck,
+  IconTrash,
   IconUserCheck,
 } from "@tabler/icons-react";
 import {
   CreateInstituteAdminAccount,
+  DeleteInstituteAdminAccount,
   GetMyAdminProfile,
   ListInstituteAdmins,
   UpdateInstituteAdminAccount,
@@ -172,6 +174,10 @@ export default function AdminManagementPage() {
 
   // Status Confirmation Modal
   const [statusTarget, setStatusTarget] =
+    useState<InstituteAdminAccount | null>(null);
+
+  // Delete Confirmation Modal
+  const [deleteTarget, setDeleteTarget] =
     useState<InstituteAdminAccount | null>(null);
 
   const fetchAll = async () => {
@@ -443,6 +449,23 @@ export default function AdminManagementPage() {
     }
   };
 
+  const handleConfirmDeleteAccount = async () => {
+    if (!deleteTarget || saving) return;
+    setSaving(true);
+    try {
+      await DeleteInstituteAdminAccount(deleteTarget._id);
+      SuccessNotification(`Account for ${deleteTarget.name} removed successfully!`);
+      setDeleteTarget(null);
+      await fetchAll();
+    } catch (err: any) {
+      ErrorNotification(
+        err?.response?.data?.message || "Failed to remove account.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <Stack gap="lg" w="95%" mx="auto" py={16} style={{ position: "relative" }}>
       <LoadingOverlay visible={loading} />
@@ -705,11 +728,20 @@ export default function AdminManagementPage() {
                               )}
                               {canToggleStatus && (
                                 <Menu.Item
-                                  color={acc.active ? "red" : "green"}
+                                  color={acc.active ? "orange" : "green"}
                                   leftSection={<IconPower size={16} />}
                                   onClick={() => setStatusTarget(acc)}
                                 >
                                   {acc.active ? "Deactivate" : "Activate"}
+                                </Menu.Item>
+                              )}
+                              {canToggleStatus && (
+                                <Menu.Item
+                                  color="red"
+                                  leftSection={<IconTrash size={16} />}
+                                  onClick={() => setDeleteTarget(acc)}
+                                >
+                                  Remove Account
                                 </Menu.Item>
                               )}
                             </Menu.Dropdown>
@@ -872,6 +904,7 @@ export default function AdminManagementPage() {
               <Select
                 label="Role"
                 value={editForm.role}
+                comboboxProps={{ withinPortal: true, zIndex: 1300 }}
                 onChange={(val) =>
                   setEditForm((p) => ({
                     ...p,
@@ -1040,6 +1073,7 @@ export default function AdminManagementPage() {
           <Select
             label="Role"
             value={createForm.role}
+            comboboxProps={{ withinPortal: true, zIndex: 1300 }}
             onChange={(val) =>
               setCreateForm((p) => ({ ...p, role: val || "ADMIN" }))
             }
@@ -1144,6 +1178,7 @@ export default function AdminManagementPage() {
         onClose={() => !saving && setStatusTarget(null)}
         title={statusTarget?.active ? "Deactivate Account" : "Activate Account"}
         centered
+        zIndex={1200}
       >
         {statusTarget && (
           <Stack gap="md">
@@ -1173,6 +1208,48 @@ export default function AdminManagementPage() {
                 disabled={saving}
               >
                 {statusTarget.active ? "Deactivate" : "Activate"}
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
+
+      {/* Delete / Remove Account Confirmation Modal */}
+      <Modal
+        opened={Boolean(deleteTarget)}
+        onClose={() => !saving && setDeleteTarget(null)}
+        title="Remove Account"
+        centered
+        zIndex={1200}
+      >
+        {deleteTarget && (
+          <Stack gap="md">
+            <Text fz={14}>
+              Are you sure you want to remove{" "}
+              <strong>{deleteTarget.name}</strong>
+              {deleteTarget.email ? ` (${deleteTarget.email})` : ""} — role{" "}
+              <strong>{deleteTarget.role}</strong>?
+            </Text>
+            <Text fz={12} c="dimmed">
+              This immediately revokes login access and invalidates active
+              sessions, excludes the account from active lists, and preserves all
+              historical audit, academic, and financial records.
+            </Text>
+            <Group justify="flex-end">
+              <Button
+                variant="default"
+                onClick={() => setDeleteTarget(null)}
+                disabled={saving}
+              >
+                Cancel
+              </Button>
+              <Button
+                color="red"
+                onClick={handleConfirmDeleteAccount}
+                loading={saving}
+                disabled={saving}
+              >
+                Remove Account
               </Button>
             </Group>
           </Stack>

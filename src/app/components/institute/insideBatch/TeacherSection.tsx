@@ -268,43 +268,57 @@ const TeachersSection = (props: {
 
   const [showWarning, setShowWarning] = useState<boolean>(false);
   const [deletingTeacherId, setDeletingTeacherId] = useState<string>("");
+  const [deletingTeacher, setDeletingTeacher] = useState<{
+    _id: string;
+    name: string;
+    email?: string;
+  } | null>(null);
 
   const removeTeacherFromBatch = () => {
+    if (isLoading || !deletingTeacherId) return;
+    setIsLoading(true);
     RemoveTeacherFromBatch(deletingTeacherId, props.batchId || "")
-      .then((x) => {
+      .then(() => {
         setTeachers((prev) => prev.filter((s) => s._id !== deletingTeacherId));
+        props.onRefreshTeachers?.();
         SuccessNotification("Teacher removed from batch");
         setShowWarning(false);
+        setDeletingTeacher(null);
       })
-      .catch((e) => {
-        console.log(e);
+      .catch((e: any) => {
+        ErrorNotification(
+          e?.response?.data?.message || "Failed to remove teacher from batch.",
+        );
+      })
+      .finally(() => {
+        setIsLoading(false);
       });
   };
 
   const deleteTeacher = () => {
+    if (isLoading || !deletingTeacherId) return;
     setIsLoading(true);
     DeleteTeacher(deletingTeacherId)
-      .then((x: any) => {
+      .then(() => {
         props.setOriginalArrayOfTeachers &&
-          props.setOriginalArrayOfTeachers((prev) => {
-            const filteredData = prev.filter(
-              (teach) => teach._id !== deletingTeacherId,
-            );
-            return filteredData;
-          });
+          props.setOriginalArrayOfTeachers((prev) =>
+            prev.filter((teach) => teach._id !== deletingTeacherId),
+          );
         props.setTeachersInDashboard &&
-          props.setTeachersInDashboard((prev) => {
-            const filteredData = prev.filter(
-              (teach) => teach._id !== deletingTeacherId,
-            );
-            return filteredData;
-          });
-        SuccessNotification("Teachere deleted!!");
+          props.setTeachersInDashboard((prev) =>
+            prev.filter((teach) => teach._id !== deletingTeacherId),
+          );
+        props.onRefreshTeachers?.();
+        SuccessNotification("Teacher removed successfully!");
         setShowWarning(false);
-        setIsLoading(false);
+        setDeletingTeacher(null);
       })
       .catch((e: any) => {
-        console.log(e);
+        ErrorNotification(
+          e?.response?.data?.message || "Failed to remove teacher.",
+        );
+      })
+      .finally(() => {
         setIsLoading(false);
       });
   };
@@ -808,6 +822,11 @@ const TeachersSection = (props: {
                             onClick={() => {
                               setShowWarning(true);
                               setDeletingTeacherId(item._id);
+                              setDeletingTeacher({
+                                _id: item._id,
+                                name: item.name,
+                                email: item.email,
+                              });
                             }}
                           >
                             Remove Teacher
@@ -870,29 +889,50 @@ const TeachersSection = (props: {
       )}
       <Modal
         centered
-        title="Warning"
+        zIndex={1200}
+        title={props.isTeacherDashboard ? "Remove Teacher" : "Remove Teacher from Batch"}
         style={{ fontFamily: "sans-serif" }}
         opened={showWarning}
-        onClose={() => setShowWarning(false)}
+        onClose={() => {
+          if (!isLoading) {
+            setShowWarning(false);
+            setDeletingTeacher(null);
+          }
+        }}
       >
-        <Text>
-          Are you sure?. you want to{" "}
-          {props.isTeacherDashboard
-            ? "delete teacher"
-            : `remove teacher from ${props.batchName}`}
+        <Text fz={14}>
+          Are you sure you want to{" "}
+          {props.isTeacherDashboard ? "remove" : `remove from ${props.batchName}`}{" "}
+          <strong>{deletingTeacher?.name || "this teacher"}</strong>
+          {deletingTeacher?.email ? ` (${deletingTeacher.email})` : ""}?
         </Text>
+        {props.isTeacherDashboard && (
+          <Text fz={12} c="dimmed" mt={8}>
+            Removing a teacher immediately revokes their login access while
+            preserving historical attendance, marksheet, and salary records.
+          </Text>
+        )}
         <Flex w={"100%"} align={"center"} justify={"end"} gap={10} pt={20}>
-          <Button variant="outline" onClick={() => setShowWarning(false)}>
+          <Button
+            variant="outline"
+            disabled={isLoading}
+            onClick={() => {
+              setShowWarning(false);
+              setDeletingTeacher(null);
+            }}
+          >
             Cancel
           </Button>
           <Button
             variant="filled"
             bg={"red"}
+            loading={isLoading}
+            disabled={isLoading}
             onClick={
               props.isTeacherDashboard ? deleteTeacher : removeTeacherFromBatch
             }
           >
-            Yes
+            {props.isTeacherDashboard ? "Remove Teacher" : "Remove"}
           </Button>
         </Flex>
       </Modal>
@@ -1022,6 +1062,7 @@ const TeachersSection = (props: {
         <Select
           label="Select Class / Batch"
           placeholder="Select Class"
+          comboboxProps={{ withinPortal: true, zIndex: 1300 }}
           data={
             props.batches && props.batches.length > 0
               ? props.batches.map((b) => ({ value: b._id, label: b.name }))
@@ -1061,6 +1102,7 @@ const TeachersSection = (props: {
           disabled={!selectedModalBatchId || isLoadingModalSubjects}
           searchable
           clearable
+          comboboxProps={{ withinPortal: true, zIndex: 1300 }}
         />
         {formErrors.apiError && (
           <Text c="red" fz="xs" mt={10}>

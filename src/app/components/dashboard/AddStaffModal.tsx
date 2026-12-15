@@ -550,6 +550,7 @@ const AddStaffModal = (props: {
                 label="Select Batches"
                 searchable
                 clearable
+                comboboxProps={{ withinPortal: true, zIndex: 1300 }}
               />
             )}
             {selectedRole === "TEACHER" && (
@@ -568,6 +569,7 @@ const AddStaffModal = (props: {
                 disabled={!selectedBatches.length}
                 searchable
                 clearable
+                comboboxProps={{ withinPortal: true, zIndex: 1300 }}
               />
             )}
           </>

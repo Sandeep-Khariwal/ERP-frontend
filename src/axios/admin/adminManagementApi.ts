@@ -55,3 +55,9 @@ export function UpdateInstituteAdminStatus(targetId: string, active: boolean) {
     { active },
   );
 }
+
+export function DeleteInstituteAdminAccount(targetId: string) {
+  return ApiHelper.delete<any>(
+    `${process.env.URL}/api/v1/admin/management/accounts/${targetId}`,
+  );
+}
