@@ -60,12 +60,14 @@ export function UpdateBatchSubjects(
   data: {
     subjects: Array<{
       _id?: string;
+      instituteSubjectId?: string;
       name: string;
       type?: "scholastic" | "co-scholastic";
       isOptional?: boolean;
     } | string>;
     optionalSubjects?: Array<{
       _id?: string;
+      instituteSubjectId?: string;
       name: string;
       type?: "scholastic" | "co-scholastic";
     } | string>;

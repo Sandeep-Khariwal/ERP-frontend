@@ -44,8 +44,17 @@ import {
 
 export type SubjectType = "scholastic" | "co-scholastic";
 
+function normalizeSubjectType(val?: string | null): SubjectType | undefined {
+  if (typeof val !== "string" || !val.trim()) return undefined;
+  const cleaned = val.trim().toLowerCase().replace(/[^a-z]/g, "");
+  if (cleaned === "coscholastic") return "co-scholastic";
+  if (cleaned === "scholastic") return "scholastic";
+  return undefined;
+}
+
 export interface BatchSubjectItem {
   _id?: string;
+  instituteSubjectId?: string;
   name: string;
   type: SubjectType;
   isOptional: boolean;
@@ -119,39 +128,53 @@ export function EditBatchSubjectsModal({
       .then(([batchRes, masterRes]: any[]) => {
         if (!isMounted) return;
 
+        // Process master catalog subjects first so we can resolve any legacy untyped batch subject
+        const rawMaster = masterRes?.subjects || masterRes?.data?.subjects || [];
+        const normalizedMaster = rawMaster.map((m: any) => ({
+          _id: m._id,
+          value: String(m.value || m.label || "").trim(),
+          label: String(m.label || m.value || "").trim(),
+          type: (normalizeSubjectType(m.type) || "scholastic") as SubjectType,
+        }));
+        setMasterSubjects(normalizedMaster);
+
+        const resolveBatchSubjectType = (s: any, name: string): SubjectType => {
+          const explicitType = normalizeSubjectType(s.type);
+          const masterMatch =
+            (s.instituteSubjectId &&
+              normalizedMaster.find((m: any) => m._id === s.instituteSubjectId)) ||
+            normalizedMaster.find(
+              (m: any) =>
+                m.label.toLowerCase() === name.trim().toLowerCase() ||
+                m.value.toLowerCase() === name.trim().toLowerCase()
+            );
+          if (explicitType) return explicitType;
+          return masterMatch?.type || "scholastic";
+        };
+
         // Process batch subjects
         const rawBatchList = batchRes?.subjects?.subjects || [];
         const rawOptionalList = batchRes?.subjects?.optionalSubjects || [];
 
+        const mapAssigned = (list: any[], isOptional: boolean): BatchSubjectItem[] =>
+          list.map((s: any) => {
+            const name = String(s.name || s.label || s.value || "").trim();
+            return {
+              _id: s._id,
+              instituteSubjectId: s.instituteSubjectId,
+              name,
+              type: resolveBatchSubjectType(s, name),
+              isOptional,
+              teachers: s.teachers || [],
+            };
+          });
+
         const merged: BatchSubjectItem[] = [
-          ...rawBatchList.map((s: any) => ({
-            _id: s._id,
-            name: s.name || s.label || s.value || "",
-            type: (s.type === "co-scholastic" ? "co-scholastic" : "scholastic") as SubjectType,
-            isOptional: false,
-            teachers: s.teachers || [],
-          })),
-          ...rawOptionalList.map((s: any) => ({
-            _id: s._id,
-            name: s.name || s.label || s.value || "",
-            type: (s.type === "co-scholastic" ? "co-scholastic" : "scholastic") as SubjectType,
-            isOptional: true,
-            teachers: s.teachers || [],
-          })),
+          ...mapAssigned(rawBatchList, false),
+          ...mapAssigned(rawOptionalList, true),
         ];
 
         setAssignedSubjects(merged);
-
-        // Process master catalog subjects
-        const rawMaster = masterRes?.subjects || masterRes?.data?.subjects || [];
-        setMasterSubjects(
-          rawMaster.map((m: any) => ({
-            _id: m._id,
-            value: m.value || m.label,
-            label: m.label || m.value,
-            type: (m.type === "co-scholastic" ? "co-scholastic" : "scholastic") as SubjectType,
-          }))
-        );
 
         setIsLoading(false);
       })
@@ -174,9 +197,10 @@ export function EditBatchSubjectsModal({
     const master = masterSubjects.find((m) => m._id === selectedMasterId);
     if (!master) return;
 
-    // Check duplicate
     const exists = assignedSubjects.some(
-      (s) => s.name.trim().toLowerCase() === master.label.trim().toLowerCase()
+      (s) =>
+        (s.instituteSubjectId && s.instituteSubjectId === master._id) ||
+        s.name.trim().toLowerCase() === master.label.trim().toLowerCase()
     );
     if (exists) {
       ErrorNotification(`"${master.label}" is already assigned to this batch`);
@@ -184,6 +208,7 @@ export function EditBatchSubjectsModal({
     }
 
     const newItem: BatchSubjectItem = {
+      instituteSubjectId: master._id,
       name: master.label,
       type: master.type || "scholastic",
       isOptional: false,
@@ -302,6 +327,7 @@ export function EditBatchSubjectsModal({
       const payload = {
         subjects: assignedSubjects.map((s) => ({
           _id: s._id && !s._id.startsWith("temp-") ? s._id : undefined,
+          instituteSubjectId: s.instituteSubjectId,
           name: s.name.trim(),
           type: s.type,
           isOptional: s.isOptional,
@@ -341,6 +367,7 @@ export function EditBatchSubjectsModal({
       (m) =>
         !assignedSubjects.some(
           (assigned) =>
+            (assigned.instituteSubjectId && assigned.instituteSubjectId === m._id) ||
             assigned.name.trim().toLowerCase() === m.label.trim().toLowerCase()
         )
     )
@@ -435,6 +462,7 @@ export function EditBatchSubjectsModal({
                     onChange={(val) => setSelectedMasterId(val)}
                     searchable
                     clearable
+                    comboboxProps={{ withinPortal: true, zIndex: 1300 }}
                     nothingFoundMessage="No unassigned master subjects found"
                     styles={{
                       input: { borderRadius: 10 },
@@ -490,6 +518,7 @@ export function EditBatchSubjectsModal({
                     ]}
                     w={isMobile ? "100%" : 150}
                     allowDeselect={false}
+                    comboboxProps={{ withinPortal: true, zIndex: 1300 }}
                     styles={{ input: { borderRadius: 10 } }}
                   />
                   <Group gap={8} wrap="nowrap">

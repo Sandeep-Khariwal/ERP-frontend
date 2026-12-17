@@ -17,6 +17,8 @@ export function GetAllSubjectsFromBatch(id:string) {
   // Called independently from 7+ places for the same batch — dedupe
   // truly-simultaneous calls without caching stale data.
   return dedupeInFlightRequest(`batch-subjects:${id}`, () => {
+    console.log("yes pai start working....");
+    
     return new Promise((resolve, reject) => {
       ApiHelper.get(`${process.env.URL}/api/v1/batch/getAllSubjectsFromBatch/${id}`)
         .then((response) => resolve(response))
