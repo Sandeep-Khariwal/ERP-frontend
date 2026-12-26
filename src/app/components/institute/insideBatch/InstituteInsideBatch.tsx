@@ -34,7 +34,10 @@ import { CreateStudent } from "@/axios/institute/InstitutePostApi";
 import TeacherProfile from "../teacher/TeacherProfile";
 import UploadExcelAdmission from "../student/addMoreDetails/UploadExcelAdmission";
 import { GetAllTeachersFromBatch } from "@/axios/institute/InstituteGetApi";
-import { GetAllSubjectsFromBatch } from "@/axios/batch/BatchGetApi";
+import {
+  combineBatchSubjects,
+  GetAllSubjectsFromBatch,
+} from "@/axios/batch/BatchGetApi";
 import { BookOpen } from "lucide-react";
 import { EditBatchSubjectsModal } from "../../dashboard/EditBatchSubjectsModal";
 
@@ -219,7 +222,7 @@ export function InstituteInsideBatch(props: {
 
     GetAllSubjectsFromBatch(props.batchId)
       .then((res: any) => {
-        setSubject(res.subjects.subjects);
+        setSubject(combineBatchSubjects(res));
       })
       .catch((e: any) => {});
   }, [props.batchId]);
@@ -673,8 +676,8 @@ export function InstituteInsideBatch(props: {
             setSubject(updatedList);
             GetAllSubjectsFromBatch(props.batchId)
               .then((res: any) => {
-                if (res?.subjects?.subjects) {
-                  setSubject(res.subjects.subjects);
+                if (res?.subjects) {
+                  setSubject(combineBatchSubjects(res));
                 }
               })
               .catch(() => {});

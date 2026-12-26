@@ -48,7 +48,11 @@ import { formatDate } from "../../marketing/utility/utils";
 import QRCode from "qrcode";
 import { DeleteMarksheet } from "@/axios/institute/InstitutePutApi";
 import { getAnnualTermMarksheetHtml, getMidTermMarksheetHtml } from "./MarksheetDesignHelper";
-import { GetAllSubjectsFromBatch } from "@/axios/batch/BatchGetApi";
+import {
+  BatchSubjectRecord,
+  combineBatchSubjects,
+  GetAllSubjectsFromBatch,
+} from "@/axios/batch/BatchGetApi";
 
 const Marksheet = (props: {
   batchId: string;
@@ -61,9 +65,7 @@ const Marksheet = (props: {
 
   const [savedDesignId, setSavedDesignId] = useState<string | null>(null);
 const [designLoading, setDesignLoading] = useState(false);
-  const [batchSubjects, setBatchSubjects] = useState<
-  { _id: string; name: string; type: string }[]
->([]);
+  const [batchSubjects, setBatchSubjects] = useState<BatchSubjectRecord[]>([]);
   const [selectedExam, setSelectedExam] = useState<string | null>(null);
   const [batchStudents, setBatchStudents] = useState<
     { _id: string; name: string; rollNumber: number | string }[]
@@ -100,7 +102,10 @@ totalDays?: number;
   };
       };
       marks: {
+        subjectId?: string;
         subjectName: string;
+        subjectType?: string;
+        isOptional?: boolean;
         theory_marks: number;
         practical_marks: number;
         obtained_marks: number;
@@ -154,14 +159,7 @@ totalDays?: number;
 
     GetAllSubjectsFromBatch(props.batchId)
       .then((res: any) => {
-        const subjects = res?.subjects?.subjects ?? [];
-        setBatchSubjects(
-          subjects.map((subject: any) => ({
-            _id: subject._id,
-            name: subject.name,
-            type: subject.type ?? "",
-          }))
-        );
+        setBatchSubjects(combineBatchSubjects(res));
       })
       .catch((e: any) => {
         console.log(e);
@@ -226,29 +224,50 @@ useEffect(() => {
   type?.toLowerCase().replace(/[^a-z]/g, "").startsWith("coschol") ??
   false;
 
-const getSubjectType = (subjectName: string, savedType?: string) => {
-  if (savedType) return savedType;
-
-  return (
-    batchSubjects.find(
-      (subject) =>
-        subject.name.trim().toLowerCase() ===
-        subjectName.trim().toLowerCase()
-    )?.type ?? ""
+const findBatchSubject = (subjectName: string, subjectId?: string) => {
+  if (subjectId) {
+    const byId = batchSubjects.find((subject) => subject._id === subjectId);
+    if (byId) return byId;
+  }
+  const normalizedName = subjectName.trim().toLowerCase();
+  if (!normalizedName) return undefined;
+  return batchSubjects.find(
+    (subject) => subject.name.trim().toLowerCase() === normalizedName
   );
+};
+
+const getSubjectType = (
+  subjectName: string,
+  savedType?: string,
+  subjectId?: string
+) => {
+  if (savedType) return savedType;
+  return findBatchSubject(subjectName, subjectId)?.type ?? "";
 };
 
 const getNormalizedMarks = (marksArray: any[]) => {
   return marksArray.map((item) => {
+    const matchedSubject = findBatchSubject(
+      item.subjectName ?? "",
+      item.subjectId
+    );
     const subjectType = getSubjectType(
       item.subjectName ?? "",
-      item.subjectType
+      item.subjectType,
+      item.subjectId
     );
+    const subjectId = item.subjectId ?? matchedSubject?._id ?? "";
+    const isOptional =
+      typeof item.isOptional === "boolean"
+        ? item.isOptional
+        : matchedSubject?.isOptional ?? false;
 
     if (isCoScholastic(subjectType)) {
       return {
         ...item,
+        subjectId,
         subjectType,
+        isOptional,
         theory_marks: 0,
         practical_marks: 0,
         periodic_test: 0,
@@ -273,7 +292,9 @@ const getNormalizedMarks = (marksArray: any[]) => {
 
     return {
       ...item,
+      subjectId,
       subjectType,
+      isOptional,
       theory_marks: theory,
       periodic_test: periodicTest,
       note_book: noteBook,
@@ -383,13 +404,48 @@ const handleDownloadTemplate = async () => {
       ["Subject (SUBJECT ENRICHMENT)", "Enter marks between 0 and 5."],
       ["Subject (PRACTICAL)", "Auto-calculated (= Periodic Test + Notebook + Subject Enrichment). No manual entry needed."],
       ["Co-Scholastic (GRADE)", "Enter grade directly (e.g., A1, A2, B1, B2, C1, C2)."],
+      ["Optional Subjects", "All compulsory and optional batch subjects are included. Keep the hidden _SubjectMapping sheet intact for stable subject ID mapping."],
     ];
     const instructionsSheet = XLSX.utils.aoa_to_sheet(instructionsData);
     instructionsSheet["!cols"] = [{ wch: 30 }, { wch: 80 }];
 
+    // Hidden metadata sheet to map Excel columns to stable batch subject IDs
+    const mappingRows: any[][] = [
+      [
+        "Subject ID",
+        "Institute Subject ID",
+        "Subject Name",
+        "Column Prefix",
+        "Category",
+        "Is Optional",
+        "Batch ID",
+      ],
+      ...batchSubjects.map((subject) => [
+        subject._id,
+        subject.instituteSubjectId ?? "",
+        subject.name,
+        subject.name.trim(),
+        isCoScholastic(subject.type) ? "co-scholastic" : "scholastic",
+        subject.isOptional ? "true" : "false",
+        props.batchId,
+      ]),
+    ];
+    const mappingSheet = XLSX.utils.aoa_to_sheet(mappingRows);
+    mappingSheet["!cols"] = mappingRows[0].map((header) => ({
+      wch: Math.max(String(header).length + 6, 20),
+    }));
+
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Marksheet");
     XLSX.utils.book_append_sheet(workbook, instructionsSheet, "Instructions");
+    XLSX.utils.book_append_sheet(workbook, mappingSheet, "_SubjectMapping");
+    workbook.Workbook = {
+      Sheets: [
+        { name: "Marksheet", Hidden: 0 },
+        { name: "Instructions", Hidden: 0 },
+        { name: "_SubjectMapping", Hidden: 1 },
+      ],
+    };
 
     XLSX.writeFile(
       workbook,
@@ -456,6 +512,56 @@ const calculateOverall = (marksArray: any[]) => {
           workbook.Sheets[workbook.SheetNames[0]];
         const rawRows: any[] = XLSX.utils.sheet_to_json(sheet, { defval: "" });
 
+        // Read hidden _SubjectMapping sheet when present to map columns by stable subject ID
+        const mappingSheet = workbook.Sheets["_SubjectMapping"];
+        const mappingByPrefix = new Map<
+          string,
+          {
+            subjectId: string;
+            instituteSubjectId: string;
+            subjectName: string;
+            category: string;
+            isOptional: boolean;
+            batchId: string;
+          }
+        >();
+
+        if (mappingSheet) {
+          const mappingRows: any[] = XLSX.utils.sheet_to_json(mappingSheet, {
+            defval: "",
+          });
+          for (const row of mappingRows) {
+            const mappedBatchId = String(row["Batch ID"] ?? "").trim();
+            if (mappedBatchId && mappedBatchId !== props.batchId) {
+              setStudentsPayload([]);
+              setFile(null);
+              ErrorNotification(
+                "This Excel template belongs to a different batch. Please download the template for the selected batch."
+              );
+              return;
+            }
+            const subjectId = String(row["Subject ID"] ?? "").trim();
+            const subjectName = String(row["Subject Name"] ?? "").trim();
+            const prefix = String(row["Column Prefix"] ?? subjectName)
+              .trim()
+              .toLowerCase();
+            if (prefix && subjectId) {
+              mappingByPrefix.set(prefix, {
+                subjectId,
+                instituteSubjectId: String(
+                  row["Institute Subject ID"] ?? ""
+                ).trim(),
+                subjectName,
+                category: String(row["Category"] ?? "").trim(),
+                isOptional:
+                  String(row["Is Optional"] ?? "").trim().toLowerCase() ===
+                  "true",
+                batchId: mappedBatchId,
+              });
+            }
+          }
+        }
+
         // Skip completely empty rows
         const jsonData = rawRows.filter((row) =>
           Object.entries(row).some(
@@ -467,6 +573,99 @@ const calculateOverall = (marksArray: any[]) => {
           setStudentsPayload([]);
           setFile(null);
           ErrorNotification("Excel file is empty!");
+          return;
+        }
+
+        const resolveBatchSubject = (columnSubjectName: string) => {
+          const normalizedPrefix = columnSubjectName.trim().toLowerCase();
+          const mapped = mappingByPrefix.get(normalizedPrefix);
+          if (mapped) {
+            const byId = batchSubjects.find((s) => s._id === mapped.subjectId);
+            if (byId) return byId;
+            return null;
+          }
+          return (
+            batchSubjects.find(
+              (s) => s.name.trim().toLowerCase() === normalizedPrefix
+            ) ?? null
+          );
+        };
+
+        // Pre-validate subject columns across sheet headers once (unknown / missing checks)
+        const sheetHeaders = new Set<string>();
+        jsonData.forEach((row) => {
+          Object.keys(row).forEach((rawKey) => {
+            const key = rawKey.trim();
+            if (
+              key &&
+              key !== "Name" &&
+              key !== "Roll No" &&
+              key !== "Present Days" &&
+              key !== "Total Days" &&
+              key !== "__rowNum__" &&
+              !key.startsWith("__EMPTY")
+            ) {
+              sheetHeaders.add(key);
+            }
+          });
+        });
+
+        const parsedHeaderSubjects = new Set<string>();
+        const unknownHeaderSubjects: string[] = [];
+        const matchedBatchSubjectIds = new Set<string>();
+
+        sheetHeaders.forEach((key) => {
+          const match =
+            key.match(/^(.*?)\s*\(THEORY\)$/i) ||
+            key.match(/^(.*?)\s*\(PERIODIC TEST\)$/i) ||
+            key.match(/^(.*?)\s*\(NOTEBOOK\)$/i) ||
+            key.match(/^(.*?)\s*\(SUBJECT ENRICHMENT\)$/i) ||
+            key.match(/^(.*?)\s*\(PRACTICAL\)$/i) ||
+            key.match(/^(.*?)\s*\(GRADE\)$/i);
+          if (match) {
+            const colSubject = match[1].trim();
+            const normalized = colSubject.toLowerCase();
+            if (!parsedHeaderSubjects.has(normalized)) {
+              parsedHeaderSubjects.add(normalized);
+              const resolved = resolveBatchSubject(colSubject);
+              if (!resolved) {
+                unknownHeaderSubjects.push(colSubject);
+              } else {
+                matchedBatchSubjectIds.add(resolved._id);
+              }
+            }
+          }
+        });
+
+        if (parsedHeaderSubjects.size === 0) {
+          setStudentsPayload([]);
+          setFile(null);
+          ErrorNotification(
+            "No subject columns found. Please use the downloaded Excel template."
+          );
+          return;
+        }
+
+        if (unknownHeaderSubjects.length > 0) {
+          setStudentsPayload([]);
+          setFile(null);
+          ErrorNotification(
+            `Unknown subject columns for this batch: ${unknownHeaderSubjects.join(", ")}`
+          );
+          return;
+        }
+
+        const missingRequiredSubjects = batchSubjects.filter(
+          (subject) => !matchedBatchSubjectIds.has(subject._id)
+        );
+        if (missingRequiredSubjects.length > 0) {
+          setStudentsPayload([]);
+          setFile(null);
+          ErrorNotification(
+            `Missing subject columns for this batch: ${missingRequiredSubjects
+              .map((s) => (s.isOptional ? `${s.name} (Optional)` : s.name))
+              .join(", ")}`
+          );
           return;
         }
 
@@ -653,13 +852,8 @@ const calculateOverall = (marksArray: any[]) => {
             return null;
           }
 
-          const allowedSubjects = batchSubjects.map((subject) =>
-            subject.name.trim().toLowerCase()
-          );
-
           const invalidSubjects = rawMarks.filter(
-            (item: any) =>
-              !allowedSubjects.includes(item.subjectName.trim().toLowerCase())
+            (item: any) => !resolveBatchSubject(item.subjectName ?? "")
           );
 
           if (invalidSubjects.length > 0) {
@@ -674,11 +868,26 @@ const calculateOverall = (marksArray: any[]) => {
 
           const validatedMarks: any[] = [];
           for (const item of rawMarks) {
-            const subjectType = getSubjectType(item.subjectName ?? "");
+            const matchedSubject = resolveBatchSubject(item.subjectName ?? "");
+            if (!matchedSubject) {
+              errorFound = true;
+              ErrorNotification(
+                `Row ${rowNum} (${matchedStudent.name}): Subject "${item.subjectName}" does not belong to this batch.`
+              );
+              return null;
+            }
+            const subjectType = getSubjectType(
+              matchedSubject.name,
+              matchedSubject.type,
+              matchedSubject._id
+            );
             if (isCoScholastic(subjectType)) {
               validatedMarks.push({
                 ...item,
+                subjectId: matchedSubject._id,
+                subjectName: matchedSubject.name,
                 subjectType,
+                isOptional: matchedSubject.isOptional,
                 theory_marks: 0,
                 periodic_test: 0,
                 note_book: 0,
@@ -694,7 +903,7 @@ const calculateOverall = (marksArray: any[]) => {
               item.theory_marks,
               rowNum,
               matchedStudent.name,
-              item.subjectName,
+              matchedSubject.name,
               "Theory",
               0
             );
@@ -702,7 +911,7 @@ const calculateOverall = (marksArray: any[]) => {
               item.periodic_test,
               rowNum,
               matchedStudent.name,
-              item.subjectName,
+              matchedSubject.name,
               "Periodic Test",
               0,
               10
@@ -711,7 +920,7 @@ const calculateOverall = (marksArray: any[]) => {
               item.note_book,
               rowNum,
               matchedStudent.name,
-              item.subjectName,
+              matchedSubject.name,
               "Notebook",
               0,
               5
@@ -720,7 +929,7 @@ const calculateOverall = (marksArray: any[]) => {
               item.subject_enrichment,
               rowNum,
               matchedStudent.name,
-              item.subjectName,
+              matchedSubject.name,
               "Subject Enrichment",
               0,
               5
@@ -737,7 +946,10 @@ const calculateOverall = (marksArray: any[]) => {
 
             validatedMarks.push({
               ...item,
+              subjectId: matchedSubject._id,
+              subjectName: matchedSubject.name,
               subjectType,
+              isOptional: matchedSubject.isOptional,
               theory_marks: theory,
               periodic_test: periodic,
               note_book: notebook,
@@ -1183,11 +1395,13 @@ const calculateOverall = (marksArray: any[]) => {
       const annualTermDesignId =
         instituteData?.annualTermMarksheetDesignId;
 
+        console.log("student : ",student,instituteData);
+        
      
     //     // 3. Convert images to base64
       const base64Photo = await getBase64Image(student.profilePic);
       // const base64Logo = await getBase64Image(instituteData?.logo);
-        const base64Logo = await getBase64Image(student.instituteId.logo);
+        const base64Logo = await getBase64Image(student.instituteId?.logo);
       const base64Signature = await getBase64Image(
         instituteData?.signature
       );
@@ -1249,6 +1463,9 @@ totalDays: item?.totalDays ?? 0,
 
       const examName = item?.name?.toLowerCase() ?? "";
 
+      console.log("examName : ",examName);
+      
+
       const isMidTerm = examName.includes("mid");
       const isAnnualTerm = examName.includes("annual");
 
@@ -1256,6 +1473,8 @@ totalDays: item?.totalDays ?? 0,
       // MID TERM MARKSHEET
       // ==========================================
       if (isMidTerm) {
+        console.log("yes it is mid term............");
+        
         html = getMidTermMarksheetHtml(
           currentMarksheet,
           midTermDesignId
@@ -1275,6 +1494,7 @@ totalDays: item?.totalDays ?? 0,
       // ANNUAL TERM MARKSHEET
       // ==========================================
       else if (isAnnualTerm) {
+        console.log("yes it is annual term............");
         let midMarksheet: any = null;
 
         // Fetch Mid Term Marksheet
@@ -1501,6 +1721,13 @@ totalDays: midMarksheet?.totalDays ?? 0,
                 <Text c="dimmed" fz={14}>
                   Generate marksheets for multiple students at once.
                 </Text>
+                {batchSubjects.length > 0 && (
+                  <Text fz={12} c="blue" fw={500}>
+                    Subjects loaded: {batchSubjects.length} (
+                    {batchSubjects.filter((s) => !s.isOptional).length} compulsory,{" "}
+                    {batchSubjects.filter((s) => s.isOptional).length} optional)
+                  </Text>
+                )}
                 {/* 🔹 Drag & Drop Box */}
                 <Box
                   style={{

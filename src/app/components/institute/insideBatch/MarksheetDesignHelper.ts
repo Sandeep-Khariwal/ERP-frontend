@@ -14,6 +14,9 @@ export const getMidTermMarksheetHtml = (
   data: any,
   designId: string,
 ): string => {
+
+  console.log("designId: ",designId);
+  
   switch (designId) {
     case "temp_1mid":
       return createMarksheetPdf(data);

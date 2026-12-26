@@ -81,8 +81,10 @@ export function CreateExamMarksheet(data: {
    presentDays: number;
   totalDays: number;
   marks: {
+    subjectId?: string;
     subjectName: string;
     subjectType?: string;
+    isOptional?: boolean;
     theory_marks: number;
     practical_marks: number;
       periodic_test: number;
@@ -111,8 +113,10 @@ export async function CreateExamMarksheetForExcel(data: {
    presentDays: number;
   totalDays: number;
   marks: {
+    subjectId?: string;
     subjectName: string;
     subjectType?: string;
+    isOptional?: boolean;
     theory_marks: number;
     practical_marks: number;
       periodic_test: number;

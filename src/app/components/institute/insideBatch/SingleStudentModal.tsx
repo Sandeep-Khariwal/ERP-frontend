@@ -1,7 +1,12 @@
 "use client";
 
-import { GetAllSubjectsFromBatch } from "@/axios/batch/BatchGetApi";
 import {
+  BatchSubjectRecord,
+  combineBatchSubjects,
+  GetAllSubjectsFromBatch,
+} from "@/axios/batch/BatchGetApi";
+import {
+  Badge,
   Modal,
   Select,
   Stack,
@@ -15,7 +20,10 @@ import { useEffect, useState } from "react";
 import { DateInput } from "@mantine/dates";
 import { GetGrade } from "../helperFunctions";
 import { CreateExamMarksheet } from "@/axios/institute/InstitutePostApi";
-import { SuccessNotification } from "@/app/helperFunction/Notification";
+import {
+  ErrorNotification,
+  SuccessNotification,
+} from "@/app/helperFunction/Notification";
 
 
 interface Props {
@@ -39,8 +47,10 @@ const SingleStudentModal = ({ opened, onClose, batchId, batchStudents, refreshDa
     batch: string;
     student: string;
     marks: {
+      subjectId?: string;
       subjectName: string;
-       subjectType?: string;
+      subjectType?: string;
+      isOptional?: boolean;
       theory_marks: number;
       practical_marks: number;
        periodic_test: number;
@@ -58,7 +68,7 @@ const SingleStudentModal = ({ opened, onClose, batchId, batchStudents, refreshDa
     date: new Date()
   });
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [subjects, setSubjects] = useState<{ _id: string, name: string, type: string }[]>([]);  //state me savee krvana batch student
+  const [subjects, setSubjects] = useState<BatchSubjectRecord[]>([]);  //state me savee krvana batch subjects (compulsory + optional)
   const [resultDate, setResultDate] = useState<Date>(new Date());
   const [session, setSession] = useState<string>("");
   
@@ -76,45 +86,40 @@ const [totalDays, setTotalDays] = useState<string>("");
 
     GetAllSubjectsFromBatch(batchId)
       .then((x: any) => {
-        const { subjects } = x.subjects;
-
-        const formatted = subjects.map((sub: any) => {
-          return {
-            _id: sub._id,
-            name: sub.name,
-  type: sub.type,
-          }
-        })
+        const formatted = combineBatchSubjects(x);
         setSubjects(formatted);
 
-        //  setTeachers(teacherByInstituteBatch);
-//ye add 
+        // Include both compulsory and optional batch subjects, matching existing entries by subjectId first.
         setMarksData((prev) => ({
-  ...prev,
-  marks: formatted.map((subject: any) => {
-    const existingMark = prev.marks.find(
-      (mark: any) => mark.subjectName === subject.name
-    );
+          ...prev,
+          batch: batchId,
+          marks: formatted.map((subject) => {
+            const existingMark = prev.marks.find(
+              (mark: any) =>
+                (mark.subjectId && mark.subjectId === subject._id) ||
+                (!mark.subjectId &&
+                  String(mark.subjectName ?? "").trim().toLowerCase() ===
+                    subject.name.trim().toLowerCase())
+            );
 
-    return {
-      subjectName: subject.name,
-      subjectType: subject.type,
-      theory_marks: existingMark?.theory_marks ?? 0,
-      // practical_marks: existingMark?.practical_marks ?? 0,
-        periodic_test: existingMark?.periodic_test ?? 0,
-  note_book: existingMark?.note_book ?? 0,
-  subject_enrichment: existingMark?.subject_enrichment ?? 0,
-
-  practical_marks:
-    (Number(existingMark?.periodic_test) || 0) +
-    (Number(existingMark?.note_book) || 0) +
-    (Number(existingMark?.subject_enrichment) || 0),
-
-      obtained_marks: existingMark?.obtained_marks ?? 0,
-      grade: existingMark?.grade ?? "",
-    };
-  }),
-}));
+            return {
+              subjectId: subject._id,
+              subjectName: subject.name,
+              subjectType: subject.type,
+              isOptional: subject.isOptional,
+              theory_marks: existingMark?.theory_marks ?? 0,
+              periodic_test: existingMark?.periodic_test ?? 0,
+              note_book: existingMark?.note_book ?? 0,
+              subject_enrichment: existingMark?.subject_enrichment ?? 0,
+              practical_marks:
+                (Number(existingMark?.periodic_test) || 0) +
+                (Number(existingMark?.note_book) || 0) +
+                (Number(existingMark?.subject_enrichment) || 0),
+              obtained_marks: existingMark?.obtained_marks ?? 0,
+              grade: existingMark?.grade ?? "",
+            };
+          }),
+        }));
         setIsLoading(false);
       })
       .catch((e) => {
@@ -237,7 +242,11 @@ const calculateOverall = (marks: any[]) => {
       })
       .catch((e: any) => {
         console.log(e);
-        onClose()
+        ErrorNotification(
+          e?.response?.data?.message ||
+            e?.message ||
+            "Failed to create marksheet!"
+        );
       });
   }
 
@@ -343,6 +352,11 @@ const calculateOverall = (marks: any[]) => {
       <Flex key={item._id} gap={10} align="center">
         <Text w="40%" size="sm">
           {item.name}
+          {item.isOptional && (
+            <Badge size="xs" ml={6} variant="light" color="violet">
+              Optional
+            </Badge>
+          )}
         </Text>
 
         <TextInput
@@ -358,8 +372,10 @@ const calculateOverall = (marks: any[]) => {
 
               updatedMarks[index] = {
                 ...updatedMarks[index],
+                subjectId: item._id,
                 subjectName: item.name,
                 subjectType: item.type,
+                isOptional: item.isOptional,
                  theory_marks: value === "" ? 0: Number(value),
               };
 
@@ -394,8 +410,10 @@ const calculateOverall = (marks: any[]) => {
 
       updatedMarks[index] = {
         ...current,
+        subjectId: item._id,
         subjectName: item.name,
         subjectType: item.type,
+        isOptional: item.isOptional,
         periodic_test: periodicTest,
         practical_marks:
           periodicTest + noteBook + subjectEnrichment,
@@ -432,8 +450,10 @@ const calculateOverall = (marks: any[]) => {
 
       updatedMarks[index] = {
         ...current,
+        subjectId: item._id,
         subjectName: item.name,
         subjectType: item.type,
+        isOptional: item.isOptional,
         note_book: noteBook,
         practical_marks:
           periodicTest + noteBook + subjectEnrichment,
@@ -469,8 +489,10 @@ const calculateOverall = (marks: any[]) => {
 
       updatedMarks[index] = {
         ...current,
+        subjectId: item._id,
         subjectName: item.name,
         subjectType: item.type,
+        isOptional: item.isOptional,
         subject_enrichment: subjectEnrichment,
         practical_marks:
           periodicTest + noteBook + subjectEnrichment,
@@ -500,6 +522,11 @@ const calculateOverall = (marks: any[]) => {
       <Flex key={item._id} gap={10} align="center">
         <Text w="40%" size="sm">
           {item.name}
+          {item.isOptional && (
+            <Badge size="xs" ml={6} variant="light" color="violet">
+              Optional
+            </Badge>
+          )}
         </Text>
 
         <TextInput
@@ -514,8 +541,10 @@ const calculateOverall = (marks: any[]) => {
 
               updatedMarks[index] = {
                 ...updatedMarks[index],
+                subjectId: item._id,
                 subjectName: item.name,
                 subjectType: item.type,
+                isOptional: item.isOptional,
                 theory_marks: 0,
                 practical_marks: 0,
                 obtained_marks: 0,
