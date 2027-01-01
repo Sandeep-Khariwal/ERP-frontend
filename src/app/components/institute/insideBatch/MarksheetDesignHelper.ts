@@ -8,6 +8,8 @@ import { generateAnnualMarksheet1, generateMidTermMarksheet1 } from "./CreateMar
 import { generateAnnualMarksheet2, generateMidTermMarksheet2 } from "./CreateMarksheetPdf2";
 import { generateAnnualMarksheet3, generateMidTermMarksheet3 } from "./CreateMarksheetPdf3";
 import { generateAnnualMarksheet4, generateMidTermMarksheet4 } from "./CreateMarksheetPdf4";
+import { generateAnnualMarksheet5, generateMidTermMarksheet5 } from "./CreateMarksheetPdf5";
+import { generateAnnualMarksheet6, generateMidTermMarksheet6 } from "./CreateMarksheetPdf6";
 
 // Mid Term design selector
 export const getMidTermMarksheetHtml = (
@@ -35,6 +37,12 @@ export const getMidTermMarksheetHtml = (
 
        case "temp_6mid":
       return createAcadmyMarksheetPdf(data);
+
+       case "temp_7mid":
+      return generateMidTermMarksheet5(data);
+
+  case "temp_8mid":
+      return generateMidTermMarksheet6(data);
 
     default:
       return "";
@@ -65,6 +73,12 @@ export const getAnnualTermMarksheetHtml = (
 
         case "temp_6annual":
       return createAcadmyAnnualMarksheetPdf(term1, term2);
+
+       case "temp_7annual":
+      return generateAnnualMarksheet5(term1, term2);
+
+       case "temp_8annual":
+      return generateAnnualMarksheet6(term1, term2);
 
 
     default:

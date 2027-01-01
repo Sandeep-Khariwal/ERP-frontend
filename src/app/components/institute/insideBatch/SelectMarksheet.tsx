@@ -516,6 +516,8 @@ import { generateAnnualMarksheet3, generateMidTermMarksheet3 } from "./CreateMar
 import { useRouter } from "next/navigation";
 import { generateAnnualMarksheet4, generateMidTermMarksheet4 } from "./CreateMarksheetPdf4";
 import { createAcadmyAnnualMarksheetPdf, createAcadmyMarksheetPdf } from "./CreateMarksheetAcademy";
+import { generateAnnualMarksheet5, generateMidTermMarksheet5 } from "./CreateMarksheetPdf5";
+import { generateAnnualMarksheet6, generateMidTermMarksheet6 } from "./CreateMarksheetPdf6";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DUMMY DATA  (only for preview)
@@ -644,6 +646,21 @@ const marksheetDesignSets = [
     description: "Academy marksheet",
     midTerm: { id: "temp_6mid", label: "Mid Term", html: createAcadmyMarksheetPdf(dummySingle) },
     annualTerm: { id: "temp_6annual", label: "Annual Term", html: createAcadmyAnnualMarksheetPdf(dummyTerm1, dummyTerm2) },
+  },
+  {
+    id: "set_7",
+    label: "Design 7",
+    description: "A refined layout with a modern edge",
+    midTerm: { id: "temp_7mid", label: "Mid Term", html: generateMidTermMarksheet5(dummySingle) },
+    annualTerm: { id: "temp_7annual", label: "Annual Term", html: generateAnnualMarksheet5(dummyTerm1, dummyTerm2) },
+  },
+
+  {
+    id: "set_8",
+    label: "Design 8",
+    description: "A refined layout with a modern edge",
+    midTerm: { id: "temp_8mid", label: "Mid Term", html: generateMidTermMarksheet6(dummySingle) },
+    annualTerm: { id: "temp_8annual", label: "Annual Term", html: generateAnnualMarksheet6(dummyTerm1, dummyTerm2) },
   },
 ];
 
